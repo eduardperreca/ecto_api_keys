@@ -64,11 +64,17 @@ defmodule <%= @web %>.ApiKeyLive.Index do
       </.form>
 
       <.table id="api-keys" rows={@api_keys} row_id={&"api-key-#{&1.id}"}>
-        <:col :let={key} label="Name">{key.name}</:col>
-        <:col :let={key} label="Key"><code>{key.prefix}_{key.lookup_id}_...</code></:col>
+        <:col :let={key} label="Name">
+          <div>{key.name}</div>
+          <code class="text-xs whitespace-nowrap opacity-70">{key.prefix}_{key.lookup_id}_...</code>
+        </:col>
         <:col :let={key} label="Scopes">{Enum.join(key.scopes, " ")}</:col>
-        <:col :let={key} label="Last used">{format_time(key.last_used_at) || "Never"}</:col>
-        <:col :let={key} label="Status">{status(key)}</:col>
+        <:col :let={key} label="Last used">
+          <span class="whitespace-nowrap">{format_time(key.last_used_at) || "Never"}</span>
+        </:col>
+        <:col :let={key} label="Status">
+          <span class="whitespace-nowrap">{status(key)}</span>
+        </:col>
         <:action :let={key}>
           <.link
             :if={usable?(key)}
@@ -153,11 +159,11 @@ defmodule <%= @web %>.ApiKeyLive.Index do
     cond do
       key.revoked_at -> "Revoked"
       key.expires_at && DateTime.before?(key.expires_at, DateTime.utc_now()) -> "Expired"
-      key.expires_at -> "Expires #{format_time(key.expires_at)}"
+      key.expires_at -> "Expires #{Calendar.strftime(key.expires_at, "%Y-%m-%d")}"
       true -> "Active"
     end
   end
 
   defp format_time(nil), do: nil
-  defp format_time(time), do: Calendar.strftime(time, "%Y-%m-%d %H:%M UTC")
+  defp format_time(time), do: Calendar.strftime(time, "%Y-%m-%d %H:%M")
 end
