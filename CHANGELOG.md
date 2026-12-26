@@ -25,7 +25,6 @@ No migration needed. Keys created by 0.1.0 keep working.
 ### Changed
 
 - `revoke/2` returns `{:error, :not_found}` for a deleted row instead of raising, and `rotate/3` can return `{:error, :not_found}` too.
-- `verify/2` returns `{:error, :invalid}` for any non-binary input, through the same telemetry span.
 
 ## 0.1.0 - 2026-12-26
 
