@@ -141,6 +141,9 @@ defmodule EctoApiKeysTest do
 
   test "nil scopes is a changeset error" do
     assert {:error, %Ecto.Changeset{}} = EctoApiKeys.create(Repo, 1, scopes: nil)
+
+    assert {:error, %Ecto.Changeset{}} =
+             EctoApiKeys.create(Repo, 1, prefix: String.duplicate("a", 65))
   end
 
   test "install task refuses to generate a second migration" do

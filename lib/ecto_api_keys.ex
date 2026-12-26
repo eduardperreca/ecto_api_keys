@@ -38,8 +38,8 @@ defmodule EctoApiKeys do
     * `:name` - a label such as `"CI deploy key"`
     * `:scopes` - list of strings, defaults to `[]`
     * `:expires_at` - a `DateTime` after which the key stops working
-    * `:prefix` - overrides the configured prefix (default `"sk"`). Lowercase
-      letters, digits and underscores, for example `"myapp_test"`.
+    * `:prefix` - overrides the configured prefix (default `"sk"`). Up to 64
+      lowercase letters, digits and underscores, for example `"myapp_test"`.
   """
   @spec create(Ecto.Repo.t(), term(), keyword()) ::
           {:ok, String.t(), ApiKey.t()} | {:error, Ecto.Changeset.t()}
@@ -56,6 +56,8 @@ defmodule EctoApiKeys do
     |> Ecto.Changeset.cast(attrs, [:owner_id, :name, :prefix, :scopes, :expires_at])
     |> Ecto.Changeset.validate_required([:owner_id, :prefix, :scopes])
     |> Ecto.Changeset.validate_format(:prefix, ~r/\A[a-z][a-z0-9_]*[a-z0-9]\z/)
+    # Longer prefixes would push the key past the length verify/2 accepts.
+    |> Ecto.Changeset.validate_length(:prefix, max: 64)
     |> Ecto.Changeset.unique_constraint(:lookup_id)
     |> repo.insert()
     |> case do
