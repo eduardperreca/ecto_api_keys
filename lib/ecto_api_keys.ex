@@ -149,13 +149,15 @@ defmodule EctoApiKeys do
   @spec has_scope?(ApiKey.t(), String.t()) :: boolean()
   def has_scope?(%ApiKey{scopes: scopes}, scope), do: scope in scopes
 
-  defp parse(full_key) when byte_size(full_key) <= @max_key_length do
-    case full_key |> String.split("_") |> Enum.reverse() do
-      [secret, lookup_id | prefix] when prefix != [] ->
-        {:ok, prefix |> Enum.reverse() |> Enum.join("_"), lookup_id, secret}
+  # Lookup id and secret have fixed lengths and no "_", so the prefix may contain "_".
+  # Checking the shape first also keeps bytes Postgres can't store in text
+  # (invalid UTF-8, NUL) away from the query.
+  @key_format ~r/\A([a-z][a-z0-9_]*[a-z0-9])_([a-z2-7]{13})_([a-z2-7]{52})\z/
 
-      _ ->
-        :error
+  defp parse(full_key) when byte_size(full_key) <= @max_key_length do
+    case Regex.run(@key_format, full_key, capture: :all_but_first) do
+      [prefix, lookup_id, secret] -> {:ok, prefix, lookup_id, secret}
+      nil -> :error
     end
   end
 

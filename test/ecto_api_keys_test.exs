@@ -36,6 +36,11 @@ defmodule EctoApiKeysTest do
     assert {:error, :invalid} = EctoApiKeys.verify(Repo, nil)
   end
 
+  test "bytes Postgres rejects in text are invalid, not a crash" do
+    assert {:error, :invalid} = EctoApiKeys.verify(Repo, "sk_\xff_abc")
+    assert {:error, :invalid} = EctoApiKeys.verify(Repo, "sk_a\0b_abc")
+  end
+
   test "expired key" do
     past = DateTime.add(DateTime.utc_now(), -1)
     {:ok, full_key, _} = EctoApiKeys.create(Repo, 1, expires_at: past)
