@@ -14,6 +14,8 @@ No migration needed. Keys created by 0.1.0 keep working.
 - `create/3` with `scopes: nil` raised a not-null violation instead of returning a changeset error.
 - Prefixes long enough to push a key past 255 bytes produced keys that could never verify. Prefixes are now limited to 64 characters.
 - `mix ecto_api_keys.install` run twice generated a second, conflicting migration. It now refuses.
+- `scopes: [:read]` in the plug never matched the string scopes on keys, so every request got a 403. Atoms are now accepted.
+- `mix ecto_api_keys.install` run outside an app (for example an umbrella root) generated a broken module name. It now fails with a message.
 
 ### Added
 
