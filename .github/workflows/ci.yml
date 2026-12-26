@@ -21,7 +21,7 @@ jobs:
       MIX_ENV: test
       DATABASE_URL: ecto://postgres:postgres@localhost:5432/ecto_api_keys_test
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: erlef/setup-beam@v1
         with: {elixir-version: "${{ matrix.elixir }}", otp-version: "${{ matrix.otp }}"}
       - uses: actions/cache@v4
@@ -37,7 +37,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: erlef/setup-beam@v1
         with: {elixir-version: "1.20", otp-version: "29"}
       # Holds the dialyzer PLTs too (_build/plts), which take a minute to build.
