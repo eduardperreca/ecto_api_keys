@@ -1,0 +1,23 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Include error messages.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How to reproduce
+      description: The smallest code or steps that show the problem.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Versions
+      description: ecto_api_keys, Elixir, OTP, Postgres, and Phoenix if relevant.
+      placeholder: ecto_api_keys 0.3.0, Elixir 1.20, OTP 29, Postgres 17
+    validations:
+      required: true
