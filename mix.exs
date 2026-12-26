@@ -12,7 +12,11 @@ defmodule EctoApiKeys.MixProject do
       deps: deps(),
       description:
         "API key management for Ecto and Plug: prefixed keys, hashed storage, scopes, expiry, rotation and revocation.",
-      dialyzer: [plt_local_path: "priv/plts", plt_core_path: "priv/plts", plt_add_apps: [:mix]],
+      dialyzer: [
+        plt_local_path: "_build/plts",
+        plt_core_path: "_build/plts",
+        plt_add_apps: [:mix]
+      ],
       package: [licenses: ["MIT"], links: %{"GitHub" => @source_url}],
       docs: [
         main: "readme",

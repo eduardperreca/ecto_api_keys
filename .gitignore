@@ -23,5 +23,3 @@ erl_crash.dump
 ecto_api_keys-*.tar
 
 
-# Dialyzer PLTs
-/priv/plts/
