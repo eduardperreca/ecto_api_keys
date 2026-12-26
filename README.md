@@ -180,7 +180,7 @@ Use `[a-z2-7]{52}` at the end instead if you still have keys from 0.1.0.
 
 ## Limits
 
-- No per-key rate limiting. Use [Hammer](https://hex.pm/packages/hammer) keyed on `conn.assigns.api_key.id`.
+- No per-key rate limiting built in. The [rate limiting guide](guides/rate_limiting.md) shows how to add it with Hammer in one plug.
 - No UI for listing or revoking keys. The functions above are what a settings page needs.
 - Postgres only (scopes are an array column).
 - One database. Nothing here deals with replicating keys or revocations across regions.

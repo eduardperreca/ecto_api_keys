@@ -20,7 +20,7 @@ defmodule EctoApiKeys.MixProject do
       package: [licenses: ["MIT"], links: %{"GitHub" => @source_url}],
       docs: [
         main: "readme",
-        extras: ["README.md", "CHANGELOG.md"],
+        extras: ["README.md", "guides/rate_limiting.md", "CHANGELOG.md"],
         source_url: @source_url,
         source_ref: "v#{@version}"
       ]
