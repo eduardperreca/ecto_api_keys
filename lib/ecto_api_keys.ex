@@ -2,9 +2,19 @@ defmodule EctoApiKeys do
   @moduledoc """
   Issue, verify, rotate and revoke API keys stored in an Ecto repo.
 
-  A key looks like `myapp_live_<lookup_id>_<secret>`. The lookup id is stored in
-  plain text and used to find the row. Only a SHA-256 hash of the secret is
-  stored, so the full key can be shown once, at creation, and never again.
+  A key looks like `myapp_live_<lookup_id>_<secret><checksum>`. The lookup id
+  is stored in plain text and used to find the row. Only a SHA-256 hash of the
+  secret is stored, so the full key can be shown once, at creation, and never
+  again. The checksum is a CRC32 of the rest of the key, so a mistyped or
+  truncated key is rejected without a database query.
+
+  ## Telemetry
+
+  `verify/2` runs inside `:telemetry.span/3`, emitting
+  `[:ecto_api_keys, :verify, :start | :stop | :exception]`. The `:stop`
+  metadata has `:result` (`:ok`, `:invalid`, `:expired` or `:revoked`) and
+  `:api_key` (the row, or `nil` when the key was not found or the secret was
+  wrong).
 
   All functions take the repo as their first argument, so the library has no
   configuration of its own beyond the optional `:prefix` and `:owner_type`:
@@ -36,7 +46,9 @@ defmodule EctoApiKeys do
   def create(repo, owner_id, opts \\ []) do
     prefix = Keyword.get(opts, :prefix, Application.get_env(:ecto_api_keys, :prefix, "sk"))
     lookup_id = random(8)
-    secret = random(32)
+    body = "#{prefix}_#{lookup_id}_#{random(32)}"
+    full_key = body <> checksum(body)
+    secret = binary_part(full_key, byte_size(full_key) - 59, 59)
 
     attrs = opts |> Map.new() |> Map.merge(%{owner_id: owner_id, prefix: prefix})
 
@@ -47,7 +59,7 @@ defmodule EctoApiKeys do
     |> Ecto.Changeset.unique_constraint(:lookup_id)
     |> repo.insert()
     |> case do
-      {:ok, api_key} -> {:ok, "#{prefix}_#{lookup_id}_#{secret}", api_key}
+      {:ok, api_key} -> {:ok, full_key, api_key}
       {:error, changeset} -> {:error, changeset}
     end
   end
@@ -62,24 +74,37 @@ defmodule EctoApiKeys do
   """
   @spec verify(Ecto.Repo.t(), String.t()) ::
           {:ok, ApiKey.t()} | {:error, :invalid | :expired | :revoked}
-  def verify(repo, full_key) when is_binary(full_key) do
-    now = DateTime.utc_now()
+  def verify(repo, full_key) do
+    :telemetry.span([:ecto_api_keys, :verify], %{}, fn ->
+      {result, api_key} = check(repo, full_key)
+      {result, %{result: result_tag(result), api_key: api_key}}
+    end)
+  end
 
+  defp check(repo, full_key) do
     with {:ok, prefix, lookup_id, secret} <- parse(full_key),
-         %ApiKey{} = api_key <- repo.get_by(ApiKey, lookup_id: lookup_id),
-         true <- api_key.prefix == prefix,
+         %ApiKey{prefix: ^prefix} = api_key <- repo.get_by(ApiKey, lookup_id: lookup_id),
          true <- Plug.Crypto.secure_compare(hash(secret), api_key.secret_hash) do
+      now = DateTime.utc_now()
+
       cond do
-        api_key.revoked_at -> {:error, :revoked}
-        expired?(api_key, now) -> {:error, :expired}
-        true -> {:ok, touch(repo, api_key, now)}
+        api_key.revoked_at -> {{:error, :revoked}, api_key}
+        expired?(api_key, now) -> {{:error, :expired}, api_key}
+        true -> api_key |> touch(repo, now) |> then(&{{:ok, &1}, &1})
       end
     else
-      _ -> {:error, :invalid}
+      _ -> {{:error, :invalid}, nil}
     end
   end
 
-  def verify(_repo, _full_key), do: {:error, :invalid}
+  @doc """
+  Returns true if `full_key` has the shape of a key and a correct checksum.
+
+  Needs no database, so it can be used by scripts that look for leaked keys.
+  Keys created by 0.1.0 have no checksum and only their shape is checked.
+  """
+  @spec well_formed?(term()) :: boolean()
+  def well_formed?(full_key), do: match?({:ok, _, _, _}, parse(full_key))
 
   @doc """
   Revokes a key. Revoking an already revoked key keeps the original `revoked_at`.
@@ -166,22 +191,36 @@ defmodule EctoApiKeys do
 
   # Lookup id and secret have fixed lengths and no "_", so the prefix may contain "_".
   # Checking the shape first also keeps bytes Postgres can't store in text
-  # (invalid UTF-8, NUL) away from the query.
-  @key_format ~r/\A([a-z][a-z0-9_]*[a-z0-9])_([a-z2-7]{13})_([a-z2-7]{52})\z/
+  # (invalid UTF-8, NUL) away from the query. The 7 character checksum is
+  # missing from keys created by 0.1.0.
+  @key_format ~r/\A([a-z][a-z0-9_]*[a-z0-9])_([a-z2-7]{13})_([a-z2-7]{52})([a-z2-7]{7})?\z/
 
-  defp parse(full_key) when byte_size(full_key) <= @max_key_length do
+  defp parse(full_key) when is_binary(full_key) and byte_size(full_key) <= @max_key_length do
     case Regex.run(@key_format, full_key, capture: :all_but_first) do
-      [prefix, lookup_id, secret] -> {:ok, prefix, lookup_id, secret}
-      nil -> :error
+      [prefix, lookup_id, secret] ->
+        {:ok, prefix, lookup_id, secret}
+
+      [prefix, lookup_id, secret, sum] ->
+        body = binary_part(full_key, 0, byte_size(full_key) - 7)
+        if checksum(body) == sum, do: {:ok, prefix, lookup_id, secret <> sum}, else: :error
+
+      nil ->
+        :error
     end
   end
 
   defp parse(_full_key), do: :error
 
+  defp checksum(body),
+    do: Base.encode32(<<:erlang.crc32(body)::32>>, case: :lower, padding: false)
+
+  defp result_tag({:ok, _api_key}), do: :ok
+  defp result_tag({:error, reason}), do: reason
+
   defp expired?(%ApiKey{expires_at: nil}, _now), do: false
   defp expired?(%ApiKey{expires_at: at}, now), do: DateTime.compare(at, now) != :gt
 
-  defp touch(repo, api_key, now) do
+  defp touch(api_key, repo, now) do
     if api_key.last_used_at && DateTime.diff(now, api_key.last_used_at) < @touch_interval do
       api_key
     else

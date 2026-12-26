@@ -13,7 +13,7 @@ defmodule EctoApiKeysTest do
     {:ok, full_key, api_key} =
       EctoApiKeys.create(Repo, 42, name: "ci", scopes: ["read"], prefix: "sk_live")
 
-    assert full_key =~ ~r/\Ask_live_[a-z2-7]{13}_[a-z2-7]{52}\z/
+    assert full_key =~ ~r/\Ask_live_[a-z2-7]{13}_[a-z2-7]{59}\z/
     refute api_key.secret_hash =~ String.split(full_key, "_") |> List.last()
 
     assert {:ok, verified} = EctoApiKeys.verify(Repo, full_key)
@@ -39,6 +39,57 @@ defmodule EctoApiKeysTest do
   test "bytes Postgres rejects in text are invalid, not a crash" do
     assert {:error, :invalid} = EctoApiKeys.verify(Repo, "sk_\xff_abc")
     assert {:error, :invalid} = EctoApiKeys.verify(Repo, "sk_a\0b_abc")
+  end
+
+  test "the checksum rejects mistyped keys without a database query" do
+    {:ok, full_key, _} = EctoApiKeys.create(Repo, 1)
+    assert EctoApiKeys.well_formed?(full_key)
+
+    last = String.last(full_key)
+    typo = String.slice(full_key, 0..-2//1) <> if(last == "a", do: "b", else: "a")
+    refute EctoApiKeys.well_formed?(typo)
+    # :no_repo has no functions, so this raises if verify touches the repo.
+    assert {:error, :invalid} = EctoApiKeys.verify(:no_repo, typo)
+
+    without_checksum = String.slice(full_key, 0..-8//1)
+    assert {:error, :invalid} = EctoApiKeys.verify(Repo, without_checksum)
+  end
+
+  test "keys created by 0.1, without a checksum, still verify" do
+    secret = String.duplicate("a", 52)
+
+    Repo.insert!(%EctoApiKeys.ApiKey{
+      owner_id: 1,
+      prefix: "sk",
+      lookup_id: "bbbbbbbbbbbbb",
+      secret_hash: :crypto.hash(:sha256, secret)
+    })
+
+    assert {:ok, _} = EctoApiKeys.verify(Repo, "sk_bbbbbbbbbbbbb_" <> secret)
+  end
+
+  test "verify emits telemetry" do
+    ref = make_ref()
+    pid = self()
+
+    :telemetry.attach(
+      inspect(ref),
+      [:ecto_api_keys, :verify, :stop],
+      # Handlers run in the emitting process; ignore events from other async tests.
+      fn _event, measurements, meta, _ ->
+        if self() == pid, do: send(pid, {ref, measurements, meta})
+      end,
+      nil
+    )
+
+    {:ok, full_key, api_key} = EctoApiKeys.create(Repo, 1)
+    {:ok, _} = EctoApiKeys.verify(Repo, full_key)
+    assert_receive {^ref, %{duration: _}, %{result: :ok, api_key: %{id: id}}}
+    assert id == api_key.id
+
+    {:error, :invalid} = EctoApiKeys.verify(Repo, "nope")
+    assert_receive {^ref, _, %{result: :invalid, api_key: nil}}
+    :telemetry.detach(inspect(ref))
   end
 
   test "expired key" do

@@ -29,6 +29,7 @@ defmodule EctoApiKeys.MixProject do
       {:ecto_sql, "~> 3.13"},
       {:postgrex, ">= 0.17.0"},
       {:plug, "~> 1.14"},
+      {:telemetry, "~> 1.0"},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false}
     ]
   end
