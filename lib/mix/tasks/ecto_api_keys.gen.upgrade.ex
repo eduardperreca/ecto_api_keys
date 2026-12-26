@@ -16,12 +16,14 @@ defmodule Mix.Tasks.EctoApiKeys.Gen.Upgrade do
   """
   use Mix.Task
 
+  alias Mix.Tasks.EctoApiKeys.Install
+
   @impl true
   def run(args) do
     {opts, _} = OptionParser.parse!(args, strict: [migrations_path: :string])
     dir = opts[:migrations_path] || "priv/repo/migrations"
 
-    Mix.Tasks.EctoApiKeys.Install.write_migration(dir, "add_last_used_client_to_api_keys", """
+    Install.write_migration(dir, "add_last_used_client_to_api_keys", """
     alter table(:api_keys) do
       add :last_used_ip, :string
       add :last_used_user_agent, :string
