@@ -1,0 +1,35 @@
+defmodule EctoApiKeys.MixProject do
+  use Mix.Project
+
+  @version "0.1.0"
+  @source_url "https://github.com/eduardperreca/ecto_api_keys"
+
+  def project do
+    [
+      app: :ecto_api_keys,
+      version: @version,
+      elixir: "~> 1.15",
+      deps: deps(),
+      description:
+        "API key management for Ecto and Plug: prefixed keys, hashed storage, scopes, expiry, rotation and revocation.",
+      package: [licenses: ["MIT"], links: %{"GitHub" => @source_url}],
+      docs: [
+        main: "readme",
+        extras: ["README.md", "CHANGELOG.md"],
+        source_url: @source_url,
+        source_ref: "v#{@version}"
+      ]
+    ]
+  end
+
+  def application, do: [extra_applications: [:logger, :crypto]]
+
+  defp deps do
+    [
+      {:ecto_sql, "~> 3.13"},
+      {:postgrex, ">= 0.17.0"},
+      {:plug, "~> 1.14"},
+      {:ex_doc, ">= 0.0.0", only: :dev, runtime: false}
+    ]
+  end
+end
