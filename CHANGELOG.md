@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0 - 2026-12-27
+
+No migration needed unless you turn on `track_client`. Keys created by earlier versions keep working.
+
+### Added
+
+- `mix ecto_api_keys.gen.live` generates a LiveView, plus its test, where users list, create, rotate and revoke their keys. A new key is shown once, with a copy button. It expects a Phoenix 1.8 app with `phx.gen.auth`.
+- `mix igniter.install ecto_api_keys`: with Igniter, the install task also adds an `:api_key_auth` pipeline to the router. Igniter is an optional dependency; without it the task works as before.
+- `prefix:` option on the plug, to accept only keys with the given prefixes, for example to refuse test keys in production. Rejected keys get 401 `api_key_prefix_not_allowed`.
+- Opt-in `last_used_ip` and `last_used_user_agent` with `config :ecto_api_keys, track_client: true`, written by `verify/3` at most once a minute like `last_used_at`. The plug passes the client IP and user agent.
+- `mix ecto_api_keys.gen.upgrade` adds those columns to tables created by 0.1 or 0.2. New installs have them already.
+- A guide for per-key rate limiting with Hammer.
+- CONTRIBUTING.md, SECURITY.md with private vulnerability reporting, and issue templates.
+- CI generates a new Phoenix app, runs both generators and runs that app's test suite.
+
+### Fixed
+
+- The plug no longer crashes on a conn without `remote_ip`, as built by hand in tests.
+
 ## 0.2.0 - 2026-12-26
 
 No migration needed. Keys created by 0.1.0 keep working.
