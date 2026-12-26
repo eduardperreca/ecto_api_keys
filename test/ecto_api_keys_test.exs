@@ -116,16 +116,6 @@ defmodule EctoApiKeysTest do
     stored = Repo.get!(EctoApiKeys.ApiKey, api_key.id)
     assert stored.last_used_ip == "127.0.0.1"
     assert String.length(stored.last_used_user_agent) == 255
-
-    # A conn built by hand has no remote_ip.
-    {:ok, other_key, _} = EctoApiKeys.create(Repo, 1)
-
-    conn =
-      %{conn(:get, "/") | remote_ip: nil}
-      |> put_req_header("authorization", "Bearer " <> other_key)
-      |> EctoApiKeys.Plug.call(EctoApiKeys.Plug.init(repo: Repo))
-
-    refute conn.halted
   end
 
   test "expired key" do

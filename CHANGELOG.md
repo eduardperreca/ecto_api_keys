@@ -15,10 +15,6 @@ No migration needed unless you turn on `track_client`. Keys created by earlier v
 - CONTRIBUTING.md, SECURITY.md with private vulnerability reporting, and issue templates.
 - CI generates a new Phoenix app, runs both generators and runs that app's test suite.
 
-### Fixed
-
-- The plug no longer crashes on a conn without `remote_ip`, as built by hand in tests.
-
 ## 0.2.0 - 2026-12-26
 
 No migration needed. Keys created by 0.1.0 keep working.
