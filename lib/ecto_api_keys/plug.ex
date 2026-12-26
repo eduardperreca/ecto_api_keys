@@ -59,12 +59,6 @@ defmodule EctoApiKeys.Plug do
     end
   end
 
-  defp bearer(<<scheme::binary-size(6), " ", key::binary>>) do
-    if String.downcase(scheme) == "bearer", do: {:ok, String.trim(key)}, else: {:error, :missing}
-  end
-
-  defp bearer(_value), do: {:error, :missing}
-
   defp read_key(conn, header) do
     case get_req_header(conn, header) do
       [] -> {:error, :missing}
@@ -72,6 +66,12 @@ defmodule EctoApiKeys.Plug do
       _ -> {:error, :invalid}
     end
   end
+
+  defp bearer(<<scheme::binary-size(6), " ", key::binary>>) do
+    if String.downcase(scheme) == "bearer", do: {:ok, String.trim(key)}, else: {:error, :missing}
+  end
+
+  defp bearer(_value), do: {:error, :missing}
 
   # Plug stores request header names in lowercase.
   defp downcase(nil), do: nil
