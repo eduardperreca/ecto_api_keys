@@ -17,7 +17,12 @@ _ = Ecto.Adapters.Postgres.storage_down(config)
 migrations = Path.join(System.tmp_dir!(), "ecto_api_keys_migrations")
 File.rm_rf!(migrations)
 Mix.shell(Mix.Shell.Quiet)
-Mix.Tasks.EctoApiKeys.Install.run(["--migrations-path", migrations])
+
+EctoApiKeys.Migration.write(
+  migrations,
+  "create_api_keys",
+  EctoApiKeys.Migration.create_change([])
+)
 
 {:ok, _} = EctoApiKeys.TestRepo.start_link()
 Ecto.Migrator.run(EctoApiKeys.TestRepo, migrations, :up, all: true, log: false)

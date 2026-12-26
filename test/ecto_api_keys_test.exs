@@ -4,8 +4,9 @@ defmodule EctoApiKeysTest do
   import Plug.Conn
 
   alias Ecto.Adapters.SQL.Sandbox
+  alias EctoApiKeys.Migration
   alias EctoApiKeys.TestRepo, as: Repo
-  alias Mix.Tasks.EctoApiKeys.Install
+  alias Mix.Tasks.EctoApiKeys.Gen.Upgrade
 
   setup do
     :ok = Sandbox.checkout(Repo)
@@ -171,14 +172,57 @@ defmodule EctoApiKeysTest do
              EctoApiKeys.create(Repo, 1, prefix: String.duplicate("a", 65))
   end
 
-  test "install task refuses to generate a second migration" do
+  test "migrations are not generated twice" do
     dir = Path.join(System.tmp_dir!(), "ecto_api_keys_twice")
     File.rm_rf!(dir)
-    Install.run(["--migrations-path", dir])
+    Migration.write(dir, "create_api_keys", Migration.create_change([]))
 
     assert_raise Mix.Error, fn ->
-      Install.run(["--migrations-path", dir])
+      Migration.write(dir, "create_api_keys", Migration.create_change([]))
     end
+  end
+
+  test "the upgrade migration adds the client columns" do
+    dir = Path.join(System.tmp_dir!(), "ecto_api_keys_upgrade")
+    File.rm_rf!(dir)
+    Upgrade.run(["--migrations-path", dir])
+    [path] = Path.wildcard(Path.join(dir, "*_add_last_used_client_to_api_keys.exs"))
+    assert File.read!(path) =~ "add :last_used_ip, :string"
+    assert [{_module, _}] = Code.compile_file(path)
+  end
+
+  test "the Igniter installer adds the migration and a router pipeline" do
+    files = %{
+      "lib/test/repo.ex" => """
+      defmodule Test.Repo do
+        use Ecto.Repo, otp_app: :test, adapter: Ecto.Adapters.Postgres
+      end
+      """,
+      "lib/test_web/router.ex" => """
+      defmodule TestWeb.Router do
+        use Phoenix.Router
+
+        pipeline :api do
+          plug :accepts, ["json"]
+        end
+      end
+      """
+    }
+
+    igniter =
+      [files: files]
+      |> Igniter.Test.test_project()
+      |> Igniter.compose_task("ecto_api_keys.install", ["--owner-table", "users"])
+
+    paths = igniter.rewrite |> Rewrite.sources() |> Enum.map(& &1.path)
+    migration = Enum.find(paths, &String.ends_with?(&1, "_create_api_keys.exs"))
+    assert migration =~ "priv/repo/migrations/"
+
+    assert Igniter.Test.diff(igniter, only: migration) =~
+             "references(:users, type: :bigint, on_delete: :delete_all)"
+
+    assert Igniter.Test.diff(igniter, only: "lib/test_web/router.ex") =~
+             "EctoApiKeys.Plug, repo: Test.Repo"
   end
 
   describe "plug" do
