@@ -23,7 +23,7 @@ defmodule EctoApiKeys.Plug do
     %{
       repo: Keyword.fetch!(opts, :repo),
       header: opts |> Keyword.get(:header) |> downcase(),
-      scopes: Keyword.get(opts, :scopes, [])
+      scopes: opts |> Keyword.get(:scopes, []) |> Enum.map(&to_string/1)
     }
   end
 

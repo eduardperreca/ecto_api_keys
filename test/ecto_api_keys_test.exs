@@ -185,6 +185,7 @@ defmodule EctoApiKeysTest do
       {:ok, full_key, api_key} = EctoApiKeys.create(Repo, 1, scopes: ["read"])
       conn = call(bearer(full_key), scopes: ["read"])
       refute conn.halted
+      refute call(bearer(full_key), scopes: [:read]).halted
       assert conn.assigns.api_key.id == api_key.id
 
       conn = conn(:get, "/") |> put_req_header("x-api-key", full_key) |> call(header: "x-api-key")
