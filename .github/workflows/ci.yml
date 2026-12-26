@@ -55,3 +55,20 @@ jobs:
       - run: mix dialyzer
       - run: mix docs
       - run: mix hex.build
+
+  # Runs the generators in a freshly generated Phoenix app with phx.gen.auth
+  # and runs that app's test suite, including the generated LiveView test.
+  phoenix:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: {POSTGRES_PASSWORD: postgres}
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with: {elixir-version: "1.20", otp-version: "29"}
+      - run: mix local.hex --force
+      - run: e2e/phoenix.sh
