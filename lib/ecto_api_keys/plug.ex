@@ -22,7 +22,7 @@ defmodule EctoApiKeys.Plug do
   def init(opts) do
     %{
       repo: Keyword.fetch!(opts, :repo),
-      header: Keyword.get(opts, :header),
+      header: opts |> Keyword.get(:header) |> downcase(),
       scopes: Keyword.get(opts, :scopes, [])
     }
   end
@@ -44,22 +44,38 @@ defmodule EctoApiKeys.Plug do
     end
   end
 
+  # More than one header is rejected: a proxy and this plug could otherwise
+  # disagree on which key the request carries.
   defp read_key(conn, nil) do
-    with [value | _] <- get_req_header(conn, "authorization"),
-         [scheme, key] <- String.split(value, " ", parts: 2),
-         "bearer" <- String.downcase(scheme) do
-      {:ok, String.trim(key)}
-    else
-      _ -> {:error, :missing}
+    case get_req_header(conn, "authorization") do
+      [] ->
+        {:error, :missing}
+
+      [value] ->
+        bearer(value)
+
+      _ ->
+        {:error, :invalid}
     end
   end
 
+  defp bearer(<<scheme::binary-size(6), " ", key::binary>>) do
+    if String.downcase(scheme) == "bearer", do: {:ok, String.trim(key)}, else: {:error, :missing}
+  end
+
+  defp bearer(_value), do: {:error, :missing}
+
   defp read_key(conn, header) do
     case get_req_header(conn, header) do
-      [key | _] when key != "" -> {:ok, String.trim(key)}
-      _ -> {:error, :missing}
+      [] -> {:error, :missing}
+      [key] -> {:ok, String.trim(key)}
+      _ -> {:error, :invalid}
     end
   end
+
+  # Plug stores request header names in lowercase.
+  defp downcase(nil), do: nil
+  defp downcase(header), do: String.downcase(header)
 
   defp halt_json(conn, status, error) do
     conn

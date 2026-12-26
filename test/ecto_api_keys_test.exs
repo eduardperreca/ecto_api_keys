@@ -100,5 +100,31 @@ defmodule EctoApiKeysTest do
       conn = conn(:get, "/") |> put_req_header("x-api-key", full_key) |> call(header: "x-api-key")
       assert conn.assigns.api_key.id == api_key.id
     end
+
+    test "custom header name is case-insensitive" do
+      {:ok, full_key, _} = EctoApiKeys.create(Repo, 1)
+      opts = EctoApiKeys.Plug.init(repo: Repo, header: "X-Api-Key")
+
+      conn =
+        conn(:get, "/") |> put_req_header("x-api-key", full_key) |> EctoApiKeys.Plug.call(opts)
+
+      refute conn.halted
+    end
+
+    test "lowercase bearer works and two Authorization headers are rejected" do
+      {:ok, full_key, _} = EctoApiKeys.create(Repo, 1)
+      opts = EctoApiKeys.Plug.init(repo: Repo)
+
+      conn = conn(:get, "/") |> put_req_header("authorization", "bearer " <> full_key)
+      refute EctoApiKeys.Plug.call(conn, opts).halted
+
+      conn = %{
+        conn
+        | req_headers: [{"authorization", "Bearer " <> full_key}, {"authorization", "Bearer x"}]
+      }
+
+      assert {401, _, ~s({"error":"invalid_api_key"})} =
+               sent_resp(EctoApiKeys.Plug.call(conn, opts))
+    end
   end
 end
