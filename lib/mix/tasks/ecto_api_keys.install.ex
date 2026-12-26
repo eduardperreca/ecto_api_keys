@@ -30,6 +30,10 @@ defmodule Mix.Tasks.EctoApiKeys.Install do
         do: "references(:#{table}, type: :#{type}, on_delete: :delete_all)",
         else: ":#{type}"
 
+    if existing = Enum.at(Path.wildcard(Path.join(dir, "*_create_api_keys.exs")), 0) do
+      Mix.raise("#{existing} already exists")
+    end
+
     app = Mix.Project.config()[:app] |> to_string() |> Macro.camelize()
     timestamp = Calendar.strftime(DateTime.utc_now(), "%Y%m%d%H%M%S")
     path = Path.join(dir, "#{timestamp}_create_api_keys.exs")
