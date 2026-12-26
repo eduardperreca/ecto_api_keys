@@ -42,7 +42,7 @@ defmodule EctoApiKeys do
 
     %ApiKey{lookup_id: lookup_id, secret_hash: hash(secret)}
     |> Ecto.Changeset.cast(attrs, [:owner_id, :name, :prefix, :scopes, :expires_at])
-    |> Ecto.Changeset.validate_required([:owner_id, :prefix])
+    |> Ecto.Changeset.validate_required([:owner_id, :prefix, :scopes])
     |> Ecto.Changeset.validate_format(:prefix, ~r/\A[a-z][a-z0-9_]*[a-z0-9]\z/)
     |> Ecto.Changeset.unique_constraint(:lookup_id)
     |> repo.insert()

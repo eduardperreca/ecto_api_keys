@@ -88,6 +88,20 @@ defmodule EctoApiKeysTest do
     assert first.revoked_at == second.revoked_at
   end
 
+  test "nil scopes is a changeset error" do
+    assert {:error, %Ecto.Changeset{}} = EctoApiKeys.create(Repo, 1, scopes: nil)
+  end
+
+  test "install task refuses to generate a second migration" do
+    dir = Path.join(System.tmp_dir!(), "ecto_api_keys_twice")
+    File.rm_rf!(dir)
+    Mix.Tasks.EctoApiKeys.Install.run(["--migrations-path", dir])
+
+    assert_raise Mix.Error, fn ->
+      Mix.Tasks.EctoApiKeys.Install.run(["--migrations-path", dir])
+    end
+  end
+
   describe "plug" do
     defp call(conn, opts),
       do: EctoApiKeys.Plug.call(conn, EctoApiKeys.Plug.init([repo: Repo] ++ opts))
