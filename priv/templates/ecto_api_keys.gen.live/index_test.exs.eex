@@ -1,0 +1,47 @@
+defmodule <%= @web %>.ApiKeyLiveTest do
+  use <%= @web %>.ConnCase
+
+  import Phoenix.LiveViewTest
+
+  alias <%= @repo %>
+
+  setup :register_and_log_in_user
+
+  test "creates a key and shows it once", %{conn: conn, user: user} do
+    {:ok, view, _html} = live(conn, ~p"/api_keys")
+
+    view
+    |> form("#api-key-form", api_key: %{name: "CI", scopes: "read write"})
+    |> render_submit()
+
+    [api_key] = EctoApiKeys.list(Repo, user.id)
+    assert api_key.scopes == ["read", "write"]
+    [_, full_key] = Regex.run(~r/id="new-key-value"[^>]*>\s*([^<\s]+)/, render(view))
+    assert {:ok, _} = EctoApiKeys.verify(Repo, full_key)
+
+    {:ok, view, _html} = live(conn, ~p"/api_keys")
+    refute has_element?(view, "#new-key")
+  end
+
+  test "rotates and revokes a key", %{conn: conn, user: user} do
+    {:ok, old_key, api_key} = EctoApiKeys.create(Repo, user.id, name: "CI")
+    {:ok, view, _html} = live(conn, ~p"/api_keys")
+
+    view |> element("#rotate-#{api_key.id}") |> render_click()
+    assert has_element?(view, "#new-key")
+    assert length(EctoApiKeys.list(Repo, user.id)) == 2
+
+    view |> element("#revoke-#{api_key.id}") |> render_click()
+    assert {:error, :revoked} = EctoApiKeys.verify(Repo, old_key)
+  end
+
+  test "can't touch another user's keys", %{conn: conn} do
+    other = <%= @app %>.AccountsFixtures.user_fixture()
+    {:ok, other_key, api_key} = EctoApiKeys.create(Repo, other.id)
+    {:ok, view, _html} = live(conn, ~p"/api_keys")
+
+    refute has_element?(view, "#api-key-#{api_key.id}")
+    assert render_click(view, "revoke", %{"id" => api_key.id}) =~ "Could not revoke the key."
+    assert {:ok, _} = EctoApiKeys.verify(Repo, other_key)
+  end
+end
