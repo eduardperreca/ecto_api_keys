@@ -63,6 +63,15 @@ defmodule Mix.Tasks.EctoApiKeys.Install do
     end
     """)
 
+    if type == "binary_id" do
+      Mix.shell().info("""
+
+      Also add to config/config.exs, so the schema casts owner ids as UUIDs:
+
+          config :ecto_api_keys, owner_type: :binary_id
+      """)
+    end
+
     path
   end
 end
