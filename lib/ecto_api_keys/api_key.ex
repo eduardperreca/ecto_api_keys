@@ -5,6 +5,11 @@ defmodule EctoApiKeys.ApiKey do
   The type of `owner_id` is read at compile time from
   `config :ecto_api_keys, owner_type: ...` and defaults to `:id`. Set it to
   `:binary_id` if your owners use UUID primary keys.
+
+  With `config :ecto_api_keys, track_client: true` the schema also has
+  `last_used_ip` and `last_used_user_agent`. The columns are created by
+  `mix ecto_api_keys.install` since 0.3.0, and added to older installs by
+  `mix ecto_api_keys.gen.upgrade`.
   """
   use Ecto.Schema
 
@@ -20,6 +25,11 @@ defmodule EctoApiKeys.ApiKey do
     field :expires_at, :utc_datetime_usec
     field :last_used_at, :utc_datetime_usec
     field :revoked_at, :utc_datetime_usec
+
+    if Application.compile_env(:ecto_api_keys, :track_client, false) do
+      field :last_used_ip, :string
+      field :last_used_user_agent, :string
+    end
 
     timestamps(type: :utc_datetime_usec)
   end

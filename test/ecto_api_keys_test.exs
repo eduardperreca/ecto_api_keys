@@ -94,6 +94,29 @@ defmodule EctoApiKeysTest do
     :telemetry.detach(inspect(ref))
   end
 
+  test "verify records the client's IP and user agent, throttled like last_used_at" do
+    {:ok, full_key, _} = EctoApiKeys.create(Repo, 1)
+
+    {:ok, api_key} = EctoApiKeys.verify(Repo, full_key, ip: "203.0.113.7", user_agent: "curl/8.0")
+    assert %{last_used_ip: "203.0.113.7", last_used_user_agent: "curl/8.0"} = api_key
+
+    {:ok, _} = EctoApiKeys.verify(Repo, full_key, ip: "198.51.100.1")
+    assert %{last_used_ip: "203.0.113.7"} = Repo.get!(EctoApiKeys.ApiKey, api_key.id)
+  end
+
+  test "the plug passes the client's IP and user agent" do
+    {:ok, full_key, api_key} = EctoApiKeys.create(Repo, 1)
+
+    conn(:get, "/")
+    |> put_req_header("authorization", "Bearer " <> full_key)
+    |> put_req_header("user-agent", String.duplicate("x", 300))
+    |> EctoApiKeys.Plug.call(EctoApiKeys.Plug.init(repo: Repo))
+
+    stored = Repo.get!(EctoApiKeys.ApiKey, api_key.id)
+    assert stored.last_used_ip == "127.0.0.1"
+    assert String.length(stored.last_used_user_agent) == 255
+  end
+
   test "expired key" do
     past = DateTime.add(DateTime.utc_now(), -1)
     {:ok, full_key, _} = EctoApiKeys.create(Repo, 1, expires_at: past)

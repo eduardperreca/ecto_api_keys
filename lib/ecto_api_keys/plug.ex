@@ -35,7 +35,7 @@ defmodule EctoApiKeys.Plug do
   @impl true
   def call(conn, opts) do
     with {:ok, full_key} <- read_key(conn, opts.header),
-         {:ok, api_key} <- EctoApiKeys.verify(opts.repo, full_key),
+         {:ok, api_key} <- EctoApiKeys.verify(opts.repo, full_key, client(conn)),
          :ok <- check_prefix(api_key, opts.prefixes) do
       if Enum.all?(opts.scopes, &EctoApiKeys.has_scope?(api_key, &1)) do
         assign(conn, :api_key, api_key)
@@ -48,6 +48,15 @@ defmodule EctoApiKeys.Plug do
         |> put_resp_header("www-authenticate", "Bearer")
         |> halt_json(401, error_code(reason))
     end
+  end
+
+  # Only stored with `config :ecto_api_keys, track_client: true`. Behind a proxy,
+  # set conn.remote_ip from the forwarded header first (for example with remote_ip).
+  defp client(conn) do
+    [
+      ip: conn.remote_ip |> :inet.ntoa() |> to_string(),
+      user_agent: conn |> get_req_header("user-agent") |> List.first()
+    ]
   end
 
   defp check_prefix(_api_key, []), do: :ok

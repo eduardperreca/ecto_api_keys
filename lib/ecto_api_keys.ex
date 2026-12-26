@@ -26,6 +26,7 @@ defmodule EctoApiKeys do
 
   # Successful verifications write last_used_at at most once per this many seconds.
   @touch_interval 60
+  @track_client Application.compile_env(:ecto_api_keys, :track_client, false)
   @max_key_length 255
 
   @doc """
@@ -73,17 +74,24 @@ defmodule EctoApiKeys do
   someone who only knows a lookup id learns nothing about the key's state.
 
   On success `last_used_at` is updated, at most once a minute per key.
+
+  Options, used only with `config :ecto_api_keys, track_client: true`:
+
+    * `:ip` - stored in `last_used_ip`
+    * `:user_agent` - stored in `last_used_user_agent`, cut to 255 characters
+
+  They are written together with `last_used_at`, so also at most once a minute.
   """
-  @spec verify(Ecto.Repo.t(), String.t()) ::
+  @spec verify(Ecto.Repo.t(), String.t(), keyword()) ::
           {:ok, ApiKey.t()} | {:error, :invalid | :expired | :revoked}
-  def verify(repo, full_key) do
+  def verify(repo, full_key, opts \\ []) do
     :telemetry.span([:ecto_api_keys, :verify], %{}, fn ->
-      {result, api_key} = check(repo, full_key)
+      {result, api_key} = check(repo, full_key, opts)
       {result, %{result: result_tag(result), api_key: api_key}}
     end)
   end
 
-  defp check(repo, full_key) do
+  defp check(repo, full_key, opts) do
     with {:ok, prefix, lookup_id, secret} <- parse(full_key),
          %ApiKey{prefix: ^prefix} = api_key <- repo.get_by(ApiKey, lookup_id: lookup_id),
          true <- Plug.Crypto.secure_compare(hash(secret), api_key.secret_hash) do
@@ -92,7 +100,7 @@ defmodule EctoApiKeys do
       cond do
         api_key.revoked_at -> {{:error, :revoked}, api_key}
         expired?(api_key, now) -> {{:error, :expired}, api_key}
-        true -> api_key |> touch(repo, now) |> then(&{{:ok, &1}, &1})
+        true -> api_key |> touch(repo, now, opts) |> then(&{{:ok, &1}, &1})
       end
     else
       _ -> {{:error, :invalid}, nil}
@@ -222,13 +230,25 @@ defmodule EctoApiKeys do
   defp expired?(%ApiKey{expires_at: nil}, _now), do: false
   defp expired?(%ApiKey{expires_at: at}, now), do: DateTime.compare(at, now) != :gt
 
-  defp touch(api_key, repo, now) do
+  defp touch(api_key, repo, now, opts) do
     if api_key.last_used_at && DateTime.diff(now, api_key.last_used_at) < @touch_interval do
       api_key
     else
-      repo.update_all(from(k in ApiKey, where: k.id == ^api_key.id), set: [last_used_at: now])
-      %{api_key | last_used_at: now}
+      changes = [last_used_at: now] ++ client_changes(opts)
+      repo.update_all(from(k in ApiKey, where: k.id == ^api_key.id), set: changes)
+      struct!(api_key, changes)
     end
+  end
+
+  if @track_client do
+    defp client_changes(opts) do
+      [
+        last_used_ip: opts[:ip],
+        last_used_user_agent: opts[:user_agent] && String.slice(opts[:user_agent], 0, 255)
+      ]
+    end
+  else
+    defp client_changes(_opts), do: []
   end
 
   defp random(bytes),

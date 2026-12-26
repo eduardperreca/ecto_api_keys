@@ -30,39 +30,27 @@ defmodule Mix.Tasks.EctoApiKeys.Install do
         do: "references(:#{table}, type: :#{type}, on_delete: :delete_all)",
         else: ":#{type}"
 
-    if existing = Enum.at(Path.wildcard(Path.join(dir, "*_create_api_keys.exs")), 0) do
-      Mix.raise("#{existing} already exists")
-    end
+    path =
+      write_migration(dir, "create_api_keys", """
+      create table(:api_keys) do
+        add :owner_id, #{owner}, null: false
+        add :name, :string
+        add :prefix, :string, null: false
+        add :lookup_id, :string, null: false
+        add :secret_hash, :binary, null: false
+        add :scopes, {:array, :string}, null: false, default: []
+        add :expires_at, :utc_datetime_usec
+        add :last_used_at, :utc_datetime_usec
+        add :revoked_at, :utc_datetime_usec
+        add :last_used_ip, :string
+        add :last_used_user_agent, :string
 
-    app = Mix.Project.config()[:app] || Mix.raise("Run this inside the app that owns the repo")
-    app = app |> to_string() |> Macro.camelize()
-    timestamp = Calendar.strftime(DateTime.utc_now(), "%Y%m%d%H%M%S")
-    path = Path.join(dir, "#{timestamp}_create_api_keys.exs")
-
-    Mix.Generator.create_file(path, """
-    defmodule #{app}.Repo.Migrations.CreateApiKeys do
-      use Ecto.Migration
-
-      def change do
-        create table(:api_keys) do
-          add :owner_id, #{owner}, null: false
-          add :name, :string
-          add :prefix, :string, null: false
-          add :lookup_id, :string, null: false
-          add :secret_hash, :binary, null: false
-          add :scopes, {:array, :string}, null: false, default: []
-          add :expires_at, :utc_datetime_usec
-          add :last_used_at, :utc_datetime_usec
-          add :revoked_at, :utc_datetime_usec
-
-          timestamps(type: :utc_datetime_usec)
-        end
-
-        create unique_index(:api_keys, [:lookup_id])
-        create index(:api_keys, [:owner_id])
+        timestamps(type: :utc_datetime_usec)
       end
-    end
-    """)
+
+      create unique_index(:api_keys, [:lookup_id])
+      create index(:api_keys, [:owner_id])
+      """)
 
     if type == "binary_id" do
       Mix.shell().info("""
@@ -72,6 +60,31 @@ defmodule Mix.Tasks.EctoApiKeys.Install do
           config :ecto_api_keys, owner_type: :binary_id
       """)
     end
+
+    path
+  end
+
+  # Shared with mix ecto_api_keys.gen.upgrade. Writes a migration with `change`
+  # as the body of change/0, and refuses if one with this name already exists.
+  @doc false
+  def write_migration(dir, name, change) do
+    if existing = Enum.at(Path.wildcard(Path.join(dir, "*_#{name}.exs")), 0) do
+      Mix.raise("#{existing} already exists")
+    end
+
+    app = Mix.Project.config()[:app] || Mix.raise("Run this inside the app that owns the repo")
+    app = app |> to_string() |> Macro.camelize()
+    timestamp = Calendar.strftime(DateTime.utc_now(), "%Y%m%d%H%M%S")
+    path = Path.join(dir, "#{timestamp}_#{name}.exs")
+
+    Mix.Generator.create_file(path, """
+    defmodule #{app}.Repo.Migrations.#{Macro.camelize(name)} do
+      use Ecto.Migration
+
+      def change do
+    #{Regex.replace(~r/^(?=.)/m, change, "    ")}  end
+    end
+    """)
 
     path
   end
