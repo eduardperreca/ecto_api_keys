@@ -12,6 +12,7 @@ defmodule EctoApiKeys.MixProject do
       deps: deps(),
       description:
         "API key management for Ecto and Plug: prefixed keys, hashed storage, scopes, expiry, rotation and revocation.",
+      dialyzer: [plt_local_path: "priv/plts", plt_core_path: "priv/plts", plt_add_apps: [:mix]],
       package: [licenses: ["MIT"], links: %{"GitHub" => @source_url}],
       docs: [
         main: "readme",
@@ -30,7 +31,9 @@ defmodule EctoApiKeys.MixProject do
       {:postgrex, ">= 0.17.0"},
       {:plug, "~> 1.14"},
       {:telemetry, "~> 1.0"},
-      {:ex_doc, ">= 0.0.0", only: :dev, runtime: false}
+      {:ex_doc, ">= 0.0.0", only: :dev, runtime: false},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]
   end
 end

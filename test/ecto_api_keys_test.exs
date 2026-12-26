@@ -3,10 +3,12 @@ defmodule EctoApiKeysTest do
   import Plug.Test
   import Plug.Conn
 
+  alias Ecto.Adapters.SQL.Sandbox
   alias EctoApiKeys.TestRepo, as: Repo
+  alias Mix.Tasks.EctoApiKeys.Install
 
   setup do
-    :ok = Ecto.Adapters.SQL.Sandbox.checkout(Repo)
+    :ok = Sandbox.checkout(Repo)
   end
 
   test "create and verify round trip" do
@@ -149,10 +151,10 @@ defmodule EctoApiKeysTest do
   test "install task refuses to generate a second migration" do
     dir = Path.join(System.tmp_dir!(), "ecto_api_keys_twice")
     File.rm_rf!(dir)
-    Mix.Tasks.EctoApiKeys.Install.run(["--migrations-path", dir])
+    Install.run(["--migrations-path", dir])
 
     assert_raise Mix.Error, fn ->
-      Mix.Tasks.EctoApiKeys.Install.run(["--migrations-path", dir])
+      Install.run(["--migrations-path", dir])
     end
   end
 
