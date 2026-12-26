@@ -54,7 +54,7 @@ defmodule EctoApiKeys.Plug do
   # set conn.remote_ip from the forwarded header first (for example with remote_ip).
   defp client(conn) do
     [
-      ip: conn.remote_ip |> :inet.ntoa() |> to_string(),
+      ip: if(is_tuple(conn.remote_ip), do: conn.remote_ip |> :inet.ntoa() |> to_string()),
       user_agent: conn |> get_req_header("user-agent") |> List.first()
     ]
   end
