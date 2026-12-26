@@ -2,14 +2,14 @@ defmodule EctoApiKeys do
   @moduledoc """
   Issue, verify, rotate and revoke API keys stored in an Ecto repo.
 
-  A key looks like `sk_live_<lookup_id>_<secret>`. The lookup id is stored in
+  A key looks like `myapp_live_<lookup_id>_<secret>`. The lookup id is stored in
   plain text and used to find the row. Only a SHA-256 hash of the secret is
   stored, so the full key can be shown once, at creation, and never again.
 
   All functions take the repo as their first argument, so the library has no
   configuration of its own beyond the optional `:prefix` and `:owner_type`:
 
-      config :ecto_api_keys, prefix: "sk_live", owner_type: :id
+      config :ecto_api_keys, prefix: "myapp_live", owner_type: :id
   """
   import Ecto.Query
   alias EctoApiKeys.ApiKey
@@ -29,7 +29,7 @@ defmodule EctoApiKeys do
     * `:scopes` - list of strings, defaults to `[]`
     * `:expires_at` - a `DateTime` after which the key stops working
     * `:prefix` - overrides the configured prefix (default `"sk"`). Lowercase
-      letters, digits and underscores, for example `"sk_test"`.
+      letters, digits and underscores, for example `"myapp_test"`.
   """
   @spec create(Ecto.Repo.t(), term(), keyword()) ::
           {:ok, String.t(), ApiKey.t()} | {:error, Ecto.Changeset.t()}
