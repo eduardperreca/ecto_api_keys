@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: erlef/setup-beam@v1
         with: {elixir-version: "${{ matrix.elixir }}", otp-version: "${{ matrix.otp }}"}
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             deps
@@ -41,7 +41,7 @@ jobs:
       - uses: erlef/setup-beam@v1
         with: {elixir-version: "1.20", otp-version: "29"}
       # Holds the dialyzer PLTs too (_build/plts), which take a minute to build.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             deps
