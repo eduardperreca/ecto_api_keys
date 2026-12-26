@@ -34,7 +34,8 @@ defmodule Mix.Tasks.EctoApiKeys.Install do
       Mix.raise("#{existing} already exists")
     end
 
-    app = Mix.Project.config()[:app] |> to_string() |> Macro.camelize()
+    app = Mix.Project.config()[:app] || Mix.raise("Run this inside the app that owns the repo")
+    app = app |> to_string() |> Macro.camelize()
     timestamp = Calendar.strftime(DateTime.utc_now(), "%Y%m%d%H%M%S")
     path = Path.join(dir, "#{timestamp}_create_api_keys.exs")
 
