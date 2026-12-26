@@ -130,6 +130,7 @@ Plug options:
 - `repo` (required)
 - `scopes`: every scope listed must be on the key, otherwise 403
 - `header`: read the key from this header (for example `"x-api-key"`) instead of `Authorization: Bearer`
+- `prefix`: only accept keys with this prefix, or one of a list. Use it to refuse test keys in production: `prefix: "myapp_live"` answers a `myapp_test` key with 401 `{"error":"api_key_prefix_not_allowed"}`. The prefix is stored on every key, so this works for keys created by any version.
 
 The `Bearer` scheme is matched case-insensitively. A request with more than one key header gets a 401, so the plug and a proxy in front of it can't read different keys.
 

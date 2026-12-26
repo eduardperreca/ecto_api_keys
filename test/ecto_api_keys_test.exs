@@ -217,5 +217,16 @@ defmodule EctoApiKeysTest do
       assert {401, _, ~s({"error":"invalid_api_key"})} =
                sent_resp(EctoApiKeys.Plug.call(conn, opts))
     end
+
+    test "prefix option rejects keys with other prefixes" do
+      {:ok, live_key, _} = EctoApiKeys.create(Repo, 1, prefix: "sk_live")
+      {:ok, test_key, _} = EctoApiKeys.create(Repo, 1, prefix: "sk_test")
+
+      refute call(bearer(live_key), prefix: "sk_live").halted
+      refute call(bearer(test_key), prefix: ["sk_live", "sk_test"]).halted
+
+      conn = call(bearer(test_key), prefix: "sk_live")
+      assert {401, _, ~s({"error":"api_key_prefix_not_allowed"})} = sent_resp(conn)
+    end
   end
 end

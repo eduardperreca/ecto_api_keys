@@ -5,14 +5,18 @@ defmodule EctoApiKeys.Plug do
       plug EctoApiKeys.Plug, repo: MyApp.Repo
       plug EctoApiKeys.Plug, repo: MyApp.Repo, scopes: ["invoices:write"]
       plug EctoApiKeys.Plug, repo: MyApp.Repo, header: "x-api-key"
+      plug EctoApiKeys.Plug, repo: MyApp.Repo, prefix: "myapp_live"
 
   By default the key is read from `Authorization: Bearer <key>`. With `:header`
   the whole value of that header is used instead.
 
+  `:prefix` (a string or a list) only accepts keys with one of those prefixes,
+  for example to refuse `myapp_test` keys in production.
+
   On failure the connection is halted with a JSON body:
 
-    * 401 `{"error":"missing_api_key"}`, `invalid_api_key`, `expired_api_key`
-      or `revoked_api_key`
+    * 401 `{"error":"missing_api_key"}`, `invalid_api_key`, `expired_api_key`,
+      `revoked_api_key` or `api_key_prefix_not_allowed`
     * 403 `{"error":"insufficient_scope"}` when the key lacks any of `:scopes`
   """
   @behaviour Plug
@@ -23,14 +27,16 @@ defmodule EctoApiKeys.Plug do
     %{
       repo: Keyword.fetch!(opts, :repo),
       header: opts |> Keyword.get(:header) |> downcase(),
-      scopes: opts |> Keyword.get(:scopes, []) |> Enum.map(&to_string/1)
+      scopes: opts |> Keyword.get(:scopes, []) |> Enum.map(&to_string/1),
+      prefixes: opts |> Keyword.get(:prefix) |> List.wrap()
     }
   end
 
   @impl true
   def call(conn, opts) do
     with {:ok, full_key} <- read_key(conn, opts.header),
-         {:ok, api_key} <- EctoApiKeys.verify(opts.repo, full_key) do
+         {:ok, api_key} <- EctoApiKeys.verify(opts.repo, full_key),
+         :ok <- check_prefix(api_key, opts.prefixes) do
       if Enum.all?(opts.scopes, &EctoApiKeys.has_scope?(api_key, &1)) do
         assign(conn, :api_key, api_key)
       else
@@ -40,9 +46,17 @@ defmodule EctoApiKeys.Plug do
       {:error, reason} ->
         conn
         |> put_resp_header("www-authenticate", "Bearer")
-        |> halt_json(401, "#{reason}_api_key")
+        |> halt_json(401, error_code(reason))
     end
   end
+
+  defp check_prefix(_api_key, []), do: :ok
+
+  defp check_prefix(api_key, prefixes),
+    do: if(api_key.prefix in prefixes, do: :ok, else: {:error, :prefix_not_allowed})
+
+  defp error_code(:prefix_not_allowed), do: "api_key_prefix_not_allowed"
+  defp error_code(reason), do: "#{reason}_api_key"
 
   # More than one header is rejected: a proxy and this plug could otherwise
   # disagree on which key the request carries.
