@@ -1,5 +1,8 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -15,13 +18,40 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     env:
+      MIX_ENV: test
       DATABASE_URL: ecto://postgres:postgres@localhost:5432/ecto_api_keys_test
     steps:
       - uses: actions/checkout@v5
       - uses: erlef/setup-beam@v1
         with: {elixir-version: "${{ matrix.elixir }}", otp-version: "${{ matrix.otp }}"}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: test-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('mix.lock') }}
       - run: mix deps.get
-      - run: mix format --check-formatted
-        if: matrix.elixir == '1.20'
       - run: mix compile --warnings-as-errors
       - run: mix test
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: erlef/setup-beam@v1
+        with: {elixir-version: "1.20", otp-version: "29"}
+      # Holds the dialyzer PLTs too (_build/plts), which take a minute to build.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: lint-1.20-29-${{ hashFiles('mix.lock') }}
+      - run: mix deps.get
+      - run: mix deps.unlock --check-unused
+      - run: mix format --check-formatted
+      - run: mix compile --warnings-as-errors
+      - run: mix credo --strict
+      - run: mix dialyzer
+      - run: mix docs
+      - run: mix hex.build
