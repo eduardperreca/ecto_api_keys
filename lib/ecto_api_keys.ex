@@ -81,12 +81,21 @@ defmodule EctoApiKeys do
 
   def verify(_repo, _full_key), do: {:error, :invalid}
 
-  @doc "Revokes a key. Revoking an already revoked key keeps the original `revoked_at`."
-  @spec revoke(Ecto.Repo.t(), ApiKey.t()) :: {:ok, ApiKey.t()} | {:error, Ecto.Changeset.t()}
-  def revoke(repo, %ApiKey{} = api_key) do
-    api_key
-    |> Ecto.Changeset.change(revoked_at: api_key.revoked_at || DateTime.utc_now())
-    |> repo.update()
+  @doc """
+  Revokes a key. Revoking an already revoked key keeps the original `revoked_at`.
+
+  Works from the row in the database, so a stale struct is fine. Returns
+  `{:error, :not_found}` if the row was deleted.
+  """
+  @spec revoke(Ecto.Repo.t(), ApiKey.t()) :: {:ok, ApiKey.t()} | {:error, :not_found}
+  def revoke(repo, %ApiKey{id: id}) do
+    now = DateTime.utc_now()
+    query = from k in ApiKey, where: k.id == ^id and is_nil(k.revoked_at), select: k
+
+    case repo.update_all(query, set: [revoked_at: now, updated_at: now]) do
+      {1, [api_key]} -> {:ok, api_key}
+      {0, _} -> if api_key = repo.get(ApiKey, id), do: {:ok, api_key}, else: {:error, :not_found}
+    end
   end
 
   @doc """
@@ -99,39 +108,45 @@ defmodule EctoApiKeys do
       earlier existing `expires_at` on the old key is kept.
     * `:expires_at` - expiry of the new key, defaults to none
 
-  Both writes happen in one transaction. Revoked keys can't be rotated.
+  Both writes happen in one transaction, with the old row locked and read
+  again from the database, so a stale struct can't revive a revoked key or
+  push back an expiry set by an earlier rotation.
   """
   @spec rotate(Ecto.Repo.t(), ApiKey.t(), keyword()) ::
-          {:ok, String.t(), ApiKey.t()} | {:error, :revoked | Ecto.Changeset.t()}
-  def rotate(repo, api_key, opts \\ [])
-
-  def rotate(_repo, %ApiKey{revoked_at: %DateTime{}}, _opts), do: {:error, :revoked}
-
-  def rotate(repo, %ApiKey{} = api_key, opts) do
+          {:ok, String.t(), ApiKey.t()}
+          | {:error, :revoked | :not_found | Ecto.Changeset.t()}
+  def rotate(repo, %ApiKey{id: id}, opts \\ []) do
     grace_end = DateTime.add(DateTime.utc_now(), Keyword.get(opts, :grace, 0))
 
-    old_expiry =
-      if api_key.expires_at && DateTime.compare(api_key.expires_at, grace_end) == :lt,
-        do: api_key.expires_at,
-        else: grace_end
-
-    new_opts = [
-      name: api_key.name,
-      scopes: api_key.scopes,
-      prefix: api_key.prefix,
-      expires_at: opts[:expires_at]
-    ]
-
     repo.transact(fn ->
-      with {:ok, _old} <-
-             api_key |> Ecto.Changeset.change(expires_at: old_expiry) |> repo.update(),
-           {:ok, full_key, new_key} <- create(repo, api_key.owner_id, new_opts) do
-        {:ok, {full_key, new_key}}
+      case repo.one(from k in ApiKey, where: k.id == ^id, lock: "FOR UPDATE") do
+        nil -> {:error, :not_found}
+        %ApiKey{revoked_at: %DateTime{}} -> {:error, :revoked}
+        old -> replace(repo, old, grace_end, opts[:expires_at])
       end
     end)
     |> case do
       {:ok, {full_key, new_key}} -> {:ok, full_key, new_key}
       {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp replace(repo, old, grace_end, new_expires_at) do
+    old_expiry =
+      if old.expires_at && DateTime.compare(old.expires_at, grace_end) == :lt,
+        do: old.expires_at,
+        else: grace_end
+
+    new_opts = [
+      name: old.name,
+      scopes: old.scopes,
+      prefix: old.prefix,
+      expires_at: new_expires_at
+    ]
+
+    with {:ok, _old} <- old |> Ecto.Changeset.change(expires_at: old_expiry) |> repo.update(),
+         {:ok, full_key, new_key} <- create(repo, old.owner_id, new_opts) do
+      {:ok, {full_key, new_key}}
     end
   end
 

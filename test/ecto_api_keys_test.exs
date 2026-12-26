@@ -68,6 +68,26 @@ defmodule EctoApiKeysTest do
     assert {:ok, _} = EctoApiKeys.verify(Repo, newest_key)
   end
 
+  test "rotating a stale struct of a revoked key fails" do
+    {:ok, _, api_key} = EctoApiKeys.create(Repo, 1)
+    {:ok, _} = EctoApiKeys.revoke(Repo, api_key)
+    assert {:error, :revoked} = EctoApiKeys.rotate(Repo, api_key)
+  end
+
+  test "rotating a stale struct does not extend the old key" do
+    {:ok, old_key, api_key} = EctoApiKeys.create(Repo, 1)
+    {:ok, _, _} = EctoApiKeys.rotate(Repo, api_key, grace: 0)
+    _ = EctoApiKeys.rotate(Repo, api_key, grace: 3600)
+    assert {:error, :expired} = EctoApiKeys.verify(Repo, old_key)
+  end
+
+  test "revoking a stale struct keeps the first revoked_at" do
+    {:ok, _, api_key} = EctoApiKeys.create(Repo, 1)
+    {:ok, first} = EctoApiKeys.revoke(Repo, api_key)
+    {:ok, second} = EctoApiKeys.revoke(Repo, api_key)
+    assert first.revoked_at == second.revoked_at
+  end
+
   describe "plug" do
     defp call(conn, opts),
       do: EctoApiKeys.Plug.call(conn, EctoApiKeys.Plug.init([repo: Repo] ++ opts))
