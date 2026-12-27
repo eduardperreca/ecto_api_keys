@@ -76,4 +76,14 @@ defmodule EctoApiKeys.UsageTest do
 
     assert EctoApiKeys.usage(Repo, api_key, 1) == [{Date.utc_today(), 2}]
   end
+
+  test "verify still works while EctoApiKeys.Usage is down" do
+    {:ok, full_key, _} = EctoApiKeys.create(Repo, 1)
+    :ok = Supervisor.terminate_child(EctoApiKeys.TestSupervisor, Usage)
+    on_exit(fn -> Supervisor.restart_child(EctoApiKeys.TestSupervisor, Usage) end)
+
+    log = capture_log(fn -> verify_times(full_key, 2) end)
+    assert log =~ "EctoApiKeys.Usage is not running"
+    assert length(String.split(log, "is not running")) == 2
+  end
 end
