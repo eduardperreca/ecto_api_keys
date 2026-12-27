@@ -4,6 +4,8 @@ defmodule EctoApiKeys.UsageTest do
   use ExUnit.Case, async: false
   import ExUnit.CaptureLog
 
+  import Ecto.Query
+
   alias Ecto.Adapters.SQL.Sandbox
   alias EctoApiKeys.TestRepo, as: Repo
   alias EctoApiKeys.Usage
@@ -85,5 +87,43 @@ defmodule EctoApiKeys.UsageTest do
     log = capture_log(fn -> verify_times(full_key, 2) end)
     assert log =~ "EctoApiKeys.Usage is not running"
     assert length(String.split(log, "is not running")) == 2
+  end
+
+  test "a key deleted while the counts are written doesn't drop the others" do
+    # Needs real commits, so two connections outside the sandbox.
+    Sandbox.checkin(Repo)
+    Sandbox.checkout(Repo, sandbox: false)
+    {:ok, full_key, api_key} = EctoApiKeys.create(Repo, 1)
+    {:ok, deleted_key, deleted} = EctoApiKeys.create(Repo, 1)
+    on_exit(fn -> cleanup([api_key, deleted]) end)
+    verify_times(full_key, 2)
+    verify_times(deleted_key, 1)
+
+    test_pid = self()
+
+    deleter =
+      Task.async(fn ->
+        Sandbox.checkout(Repo, sandbox: false)
+
+        Repo.transaction(fn ->
+          Repo.delete!(deleted)
+          send(test_pid, :deleted)
+          # Commit only once the flush is waiting on the deleted row.
+          Process.sleep(300)
+        end)
+      end)
+
+    assert_receive :deleted
+    flusher = Task.async(fn -> capture_log(fn -> Usage.flush() end) end)
+    Sandbox.allow(Repo, self(), flusher.pid)
+    Task.await(deleter)
+
+    assert Task.await(flusher) == ""
+    assert EctoApiKeys.usage(Repo, api_key, 1) == [{Date.utc_today(), 2}]
+  end
+
+  defp cleanup(api_keys) do
+    Sandbox.checkout(Repo, sandbox: false)
+    Repo.delete_all(from k in EctoApiKeys.ApiKey, where: k.id in ^Enum.map(api_keys, & &1.id))
   end
 end

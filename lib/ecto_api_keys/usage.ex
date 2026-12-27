@@ -78,7 +78,9 @@ defmodule EctoApiKeys.Usage do
     counts = for {_key, count} <- counters, do: count
 
     # Joining api_keys skips counts of keys deleted since they were counted,
-    # which would otherwise fail the whole insert on the foreign key.
+    # which would otherwise fail the whole insert on the foreign key. The lock
+    # also skips a key whose delete commits while this statement runs, and
+    # makes a later delete wait for the insert.
     rows =
       from k in ApiKey,
         join:
@@ -89,7 +91,8 @@ defmodule EctoApiKeys.Usage do
             ^counts
           ),
         on: u.id == k.id,
-        select: %{api_key_id: k.id, day: u.day, count: u.count}
+        select: %{api_key_id: k.id, day: u.day, count: u.count},
+        lock: fragment("FOR KEY SHARE OF ?", k)
 
     repo.insert_all("api_key_usage", rows,
       on_conflict: from(u in "api_key_usage", update: [inc: [count: fragment("EXCLUDED.count")]]),
