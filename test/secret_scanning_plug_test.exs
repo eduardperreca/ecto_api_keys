@@ -235,23 +235,65 @@ defmodule EctoApiKeys.SecretScanningPlugTest do
   end
 
   describe "github_public_key cache" do
-    test "fetches once, and an unknown id doesn't refetch within a minute" do
+    # A fetch function that reports each call and returns the given results in turn.
+    defp fetcher(results) do
+      pid = self()
+      {:ok, agent} = Agent.start_link(fn -> results end)
+
+      fn ->
+        send(pid, :fetched)
+        Agent.get_and_update(agent, fn [result | rest] -> {result, rest} end)
+      end
+    end
+
+    defp fetches do
+      receive do
+        :fetched -> 1 + fetches()
+      after
+        0 -> 0
+      end
+    end
+
+    test "refetches after an hour, or after 10 minutes for an unknown id" do
+      fetch = fetcher(List.duplicate({:ok, %{"a" => "pem a"}}, 3))
+
+      assert {:ok, "pem a"} = SecretScanningPlug.cached_key("a", fetch, 0)
+      assert {:ok, "pem a"} = SecretScanningPlug.cached_key("a", fetch, 3599)
+      assert :error = SecretScanningPlug.cached_key("b", fetch, 599)
+      assert fetches() == 1
+
+      assert :error = SecretScanningPlug.cached_key("b", fetch, 600)
+      assert :error = SecretScanningPlug.cached_key("b", fetch, 1199)
+      assert fetches() == 1
+
+      assert {:ok, "pem a"} = SecretScanningPlug.cached_key("a", fetch, 4200)
+      assert fetches() == 1
+    end
+
+    test "a failed fetch is retried after a minute" do
+      fetch = fetcher([:error, {:ok, %{"a" => "pem a"}}])
+
+      assert :error = SecretScanningPlug.cached_key("a", fetch, 0)
+      assert :error = SecretScanningPlug.cached_key("a", fetch, 59)
+      assert fetches() == 1
+      assert {:ok, "pem a"} = SecretScanningPlug.cached_key("a", fetch, 60)
+      assert fetches() == 1
+    end
+
+    test "concurrent callers fetch once" do
       pid = self()
 
       fetch = fn ->
         send(pid, :fetched)
+        Process.sleep(100)
         {:ok, %{"a" => "pem a"}}
       end
 
-      assert {:ok, "pem a"} = SecretScanningPlug.cached_key("a", fetch)
-      assert_received :fetched
-      assert {:ok, "pem a"} = SecretScanningPlug.cached_key("a", fetch)
-      assert :error = SecretScanningPlug.cached_key("b", fetch)
-      refute_received :fetched
-    end
+      1..20
+      |> Enum.map(fn _ -> Task.async(fn -> SecretScanningPlug.cached_key("a", fetch, 0) end) end)
+      |> Task.await_many()
 
-    test "a failed fetch finds no key" do
-      assert :error = SecretScanningPlug.cached_key("a", fn -> :error end)
+      assert fetches() == 1
     end
   end
 end

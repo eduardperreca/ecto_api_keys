@@ -53,11 +53,12 @@ defmodule EctoApiKeys.SecretScanningPlug do
 
   @keys_url "https://api.github.com/meta/public_keys/secret_scanning"
   @p256 {1, 2, 840, 10_045, 3, 1, 7}
-  # Fetched keys are used for an hour. A key identifier we don't know triggers
-  # a refetch, at most once a minute, so forged requests can't use up GitHub's
-  # rate limit of 60 requests an hour without a token.
+  # Fetched keys are used for an hour. A key identifier we don't know refetches
+  # at most every 10 minutes, so forged requests use at most 6 of GitHub's 60
+  # requests an hour without a token. A failed fetch is retried after a minute.
   @max_age 3600
-  @min_age 60
+  @unknown_id_age 600
+  @retry_after 60
 
   @impl true
   def init(opts) do
@@ -101,35 +102,56 @@ defmodule EctoApiKeys.SecretScanningPlug do
   Returns the PEM of GitHub's secret scanning public key with this identifier.
 
   Keys are fetched from #{@keys_url} over verified TLS and cached for an hour.
-  An unknown identifier refetches the list, at most once a minute.
+  An unknown identifier refetches the list, at most every 10 minutes.
   """
   @spec github_public_key(String.t()) :: {:ok, String.t()} | :error
   def github_public_key(key_id), do: cached_key(key_id, &fetch_github_keys/0)
 
   # ponytail: keys are fetched without a token, so apps sharing an outbound IP
-  # share GitHub's limit of 60 requests an hour. We use at most one a minute.
+  # share GitHub's limit of 60 requests an hour. We use at most 7 of them.
   @doc false
-  def cached_key(key_id, fetch) do
-    now = System.monotonic_time(:second)
-    {keys, fetched_at} = :persistent_term.get({__MODULE__, fetch}, {%{}, nil})
-    age = fetched_at && now - fetched_at
-
-    keys =
-      if is_nil(age) or age >= @max_age or (age >= @min_age and not is_map_key(keys, key_id)) do
-        # On a failed fetch keep the keys we have, and wait a minute to retry.
-        keys =
-          case fetch.() do
-            {:ok, new_keys} -> new_keys
-            :error -> keys
-          end
-
-        :persistent_term.put({__MODULE__, fetch}, {keys, now})
-        keys
-      else
-        keys
-      end
-
+  def cached_key(key_id, fetch, now \\ System.monotonic_time(:second)) do
+    state = :persistent_term.get({__MODULE__, fetch}, {%{}, nil, nil})
+    keys = if stale?(state, key_id, now), do: refresh(fetch, key_id, now), else: elem(state, 0)
     Map.fetch(keys, key_id)
+  end
+
+  # The cache is {keys, time of the last fetch, time until which its keys are used}.
+  defp stale?({_keys, nil, _expires_at}, _key_id, _now), do: true
+
+  defp stale?({keys, fetched_at, expires_at}, key_id, now) do
+    now >= expires_at or (not is_map_key(keys, key_id) and now - fetched_at >= @unknown_id_age)
+  end
+
+  # Single flight: while one caller fetches, the others use the keys we have.
+  defp refresh(fetch, key_id, now) do
+    refreshed =
+      :global.trans(
+        {{__MODULE__, fetch}, self()},
+        fn ->
+          {keys, _, _} = state = :persistent_term.get({__MODULE__, fetch}, {%{}, nil, nil})
+
+          if stale?(state, key_id, now) do
+            {keys, expires_at} =
+              case fetch.() do
+                {:ok, new_keys} -> {new_keys, now + @max_age}
+                :error -> {keys, now + @retry_after}
+              end
+
+            :persistent_term.put({__MODULE__, fetch}, {keys, now, expires_at})
+            keys
+          else
+            keys
+          end
+        end,
+        [node()],
+        0
+      )
+
+    with :aborted <- refreshed do
+      {keys, _, _} = :persistent_term.get({__MODULE__, fetch}, {%{}, nil, nil})
+      keys
+    end
   end
 
   defp fetch_github_keys do
