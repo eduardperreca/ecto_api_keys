@@ -125,12 +125,15 @@ defmodule EctoApiKeys.SecretScanningPlug do
     now >= expires_at or (not is_map_key(keys, key_id) and now - fetched_at >= @unknown_id_age)
   end
 
-  # Single flight: while one caller fetches, the others use the keys we have.
+  # Single flight: while one caller fetches, the others use the keys we have,
+  # or wait for the fetch when we have none yet (right after boot).
   defp refresh(fetch, key_id, now) do
+    {keys, _, _} = cache(fetch)
     lock = {{__MODULE__, fetch}, self()}
+    retries = if keys == %{}, do: :infinity, else: 0
 
-    case :global.trans(lock, fn -> refetch(fetch, key_id, now) end, [node()], 0) do
-      :aborted -> elem(cache(fetch), 0)
+    case :global.trans(lock, fn -> refetch(fetch, key_id, now) end, [node()], retries) do
+      :aborted -> keys
       keys -> keys
     end
   end
