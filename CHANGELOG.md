@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-27
 
 No migration needed unless you turn on `track_usage`. Keys created by earlier versions keep working.
 
