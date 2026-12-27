@@ -25,10 +25,12 @@ defmodule EctoApiKeys.SecretScanningPlugTest do
 
   # Plug.Test's adapter, but handing out the body 10 bytes per read like a slow client.
   defmodule SlowAdapter do
-    defdelegate send_resp(state, status, headers, body), to: Plug.Adapters.Test.Conn
+    alias Plug.Adapters.Test.Conn, as: TestConn
+
+    defdelegate send_resp(state, status, headers, body), to: TestConn
 
     def read_req_body(state, opts),
-      do: Plug.Adapters.Test.Conn.read_req_body(state, Keyword.put(opts, :length, 10))
+      do: TestConn.read_req_body(state, Keyword.put(opts, :length, 10))
   end
 
   def public_key("test-key"), do: {:ok, pem(@p256)}
