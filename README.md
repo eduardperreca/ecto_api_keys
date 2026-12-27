@@ -122,6 +122,7 @@ EctoApiKeys.revoke(repo, api_key)        # {:ok, api_key} | {:error, :not_found}
 EctoApiKeys.rotate(repo, api_key, grace: 86_400)  # {:ok, new_full_key, new_api_key}
 EctoApiKeys.has_scope?(api_key, "invoices:write")
 EctoApiKeys.well_formed?(full_key)       # shape and checksum only, no database
+EctoApiKeys.usage(repo, api_key, 30)     # [{~D[2026-11-28], 0}, ..., {~D[2026-12-27], 312}], see below
 ```
 
 `rotate/3` issues a new key with the same owner, name, scopes and prefix, and sets the old key to expire after `grace` seconds, so clients can switch over without downtime. Both writes run in one transaction on a locked, freshly read row, so a stale struct can't bring a revoked or expired key back. `revoke/2` also works from the database row, not the struct you pass.
@@ -129,6 +130,14 @@ EctoApiKeys.well_formed?(full_key)       # shape and checksum only, no database
 `verify/2` updates `last_used_at` at most once a minute per key, so busy keys don't turn every request into a write.
 
 **Last used IP and user agent.** With `config :ecto_api_keys, track_client: true`, keys also get `last_used_ip` and `last_used_user_agent`, written together with `last_used_at`. The plug passes `conn.remote_ip` and the `User-Agent` header; behind a proxy, set `remote_ip` from the forwarded header first. The option is off by default and read at compile time. Tables created by `mix ecto_api_keys.install` 0.3 or later already have the columns; for older ones run `mix ecto_api_keys.gen.upgrade` and migrate.
+
+**Daily usage counts.** With `config :ecto_api_keys, track_usage: true`, each successful `verify/3` adds one to a counter for that key and day, kept in memory (an ETS table). `EctoApiKeys.Usage` writes the counters to the `api_key_usage` table once a minute and on shutdown, adding them to what is stored, so a request costs no extra write. Add it to your supervision tree after the repo:
+
+```elixir
+children = [MyApp.Repo, EctoApiKeys.Usage, MyAppWeb.Endpoint]
+```
+
+`EctoApiKeys.usage(repo, api_key, 30)` then returns the count for each of the last 30 days (UTC), oldest first. The option is off by default and read at compile time; off, `verify/3` does nothing extra and `EctoApiKeys.Usage` isn't needed. Tables created by `mix ecto_api_keys.install` 0.4 or later already have `api_key_usage`; for older ones run `mix ecto_api_keys.gen.upgrade` and migrate. In tests with the Ecto sandbox, call `EctoApiKeys.Usage.flush()` from the test to write the counts.
 
 Plug options:
 
@@ -147,7 +156,8 @@ Configuration, all optional:
 config :ecto_api_keys,
   prefix: "myapp_live",   # default "sk"
   owner_type: :binary_id, # default :id; must match the owner_id column
-  track_client: true      # default false; see "Last used IP" above
+  track_client: true,     # default false; see "Last used IP" above
+  track_usage: true       # default false; see "Daily usage counts" above
 ```
 
 `owner_type` is read at compile time. If your owners use UUIDs, also pass `--owner-type binary_id` to the install task. With `--owner-table`, deleting an owner deletes its keys. Without it the migration creates a plain `owner_id` column with no foreign key, and keys keep working after their owner is gone until you revoke or delete them.
@@ -202,6 +212,7 @@ Use `[a-z2-7]{52}` at the end instead if you still have keys from 0.1.0.
 - Postgres only (scopes are an array column).
 - One database. Nothing here deals with replicating keys or revocations across regions.
 - `last_used_at` is accurate to about a minute.
+- Usage counts reach the database up to a minute late, and the counts of the last minute are lost if a node crashes.
 - A request that passes `verify/2` just before a concurrent `revoke/2` commits still goes through. Revocation takes effect on the next request.
 
 ## Contributing

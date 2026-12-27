@@ -2,12 +2,16 @@
 
 ## Unreleased
 
+No migration needed unless you turn on `track_usage`. Keys created by earlier versions keep working.
+
 ### Added
 
 - `EctoApiKeys.SecretScanningPlug` receives the keys GitHub's secret scanning partner program finds in public, checks GitHub's ECDSA signature against its published keys, revokes each reported key (or calls `:on_leak`), emits `[:ecto_api_keys, :secret_scanning, :leak]` and answers with GitHub's feedback format. See the new secret scanning guide.
+- Opt-in daily usage counts per key with `config :ecto_api_keys, track_usage: true`. Successful verifications are counted in memory and written to a new `api_key_usage` table once a minute by `EctoApiKeys.Usage`, which you add to your supervision tree. `EctoApiKeys.usage/3` returns the counts of the last days. `mix ecto_api_keys.install` creates the table; `mix ecto_api_keys.gen.upgrade` adds it to older installs.
 
 ### Changed
 
+- `mix ecto_api_keys.gen.upgrade` looks at your existing migrations and generates one migration with only what they lack, or nothing.
 - Depends on Jason, and starts `:ssl` and `:inets` to fetch GitHub's signing keys.
 
 ## 0.3.0 - 2026-12-27
