@@ -8,6 +8,26 @@ defmodule EctoApiKeys do
   again. The checksum is a CRC32 of the rest of the key, so a mistyped or
   truncated key is rejected without a database query.
 
+      {:ok, full_key, api_key} =
+        EctoApiKeys.create(MyApp.Repo, account.id, name: "CI", scopes: ["invoices:read"])
+
+      {:ok, api_key} = EctoApiKeys.verify(MyApp.Repo, full_key)
+
+  New here? Start with [Getting started](getting_started.md).
+
+  ## Public API
+
+    * `create/3` - issue a key
+    * `verify/3` - check a key and get its row
+    * `has_scope?/2` - check what a key may do
+    * `rotate/3` - replace a key, with a period in which both work
+    * `revoke/2` - stop a key
+    * `list/2` and `usage/3` - the keys of an owner, and how much one is used
+    * `well_formed?/1` - check the shape and checksum, without a database
+    * `EctoApiKeys.Plug` - authenticate requests
+    * `EctoApiKeys.SecretScanningPlug` - revoke keys that GitHub finds in public
+    * `EctoApiKeys.Usage` - count requests per key and day
+
   ## Telemetry
 
   `verify/2` runs inside `:telemetry.span/3`, emitting
@@ -16,10 +36,18 @@ defmodule EctoApiKeys do
   `:api_key` (the row, or `nil` when the key was not found or the secret was
   wrong).
 
-  All functions take the repo as their first argument, so the library has no
-  configuration of its own beyond the optional `:prefix` and `:owner_type`:
+  ## Configuration
 
-      config :ecto_api_keys, prefix: "myapp_live", owner_type: :id
+  Functions that use the database take the repo as their first argument. The rest is
+  optional:
+
+      config :ecto_api_keys,
+        prefix: "myapp_live",   # default "sk"
+        owner_type: :binary_id, # default :id, must match the owner_id column
+        track_client: true,     # default false, store the last IP and user agent
+        track_usage: true       # default false, count requests per key and day
+
+  All but `:prefix` are read at compile time.
   """
   import Ecto.Query
   alias EctoApiKeys.ApiKey
@@ -30,6 +58,7 @@ defmodule EctoApiKeys do
   @track_usage Application.compile_env(:ecto_api_keys, :track_usage, false)
   @max_key_length 255
 
+  @doc group: :manage
   @doc """
   Creates a key for `owner_id` and returns the full key together with the stored row.
 
@@ -68,6 +97,7 @@ defmodule EctoApiKeys do
     end
   end
 
+  @doc group: :check
   @doc """
   Checks a full key and returns its row.
 
@@ -124,6 +154,7 @@ defmodule EctoApiKeys do
     end
   end
 
+  @doc group: :check
   @doc """
   Returns true if `full_key` has the shape of a key and a correct checksum.
 
@@ -133,6 +164,7 @@ defmodule EctoApiKeys do
   @spec well_formed?(term()) :: boolean()
   def well_formed?(full_key), do: match?({:ok, _, _, _}, parse(full_key))
 
+  @doc group: :manage
   @doc """
   Revokes a key. Revoking an already revoked key keeps the original `revoked_at`.
 
@@ -150,6 +182,7 @@ defmodule EctoApiKeys do
     end
   end
 
+  @doc group: :manage
   @doc """
   Issues a new key with the same owner, name, scopes and prefix, and makes the
   old key expire after a grace period, so clients can switch without downtime.
@@ -202,6 +235,7 @@ defmodule EctoApiKeys do
     end
   end
 
+  @doc group: :manage
   @doc "Lists all keys of an owner, newest first, including revoked and expired ones."
   @spec list(Ecto.Repo.t(), term()) :: [ApiKey.t()]
   def list(repo, owner_id) do
@@ -212,6 +246,7 @@ defmodule EctoApiKeys do
     )
   end
 
+  @doc group: :manage
   @doc """
   Returns how many times `api_key` passed `verify/3` on each of the last `days`
   days (UTC), today included, oldest first:
@@ -239,6 +274,7 @@ defmodule EctoApiKeys do
     Enum.map(Date.range(first, today), &{&1, Map.get(counts, &1, 0)})
   end
 
+  @doc group: :check
   @doc "Returns true if the key has `scope`."
   @spec has_scope?(ApiKey.t(), String.t()) :: boolean()
   def has_scope?(%ApiKey{scopes: scopes}, scope), do: scope in scopes
