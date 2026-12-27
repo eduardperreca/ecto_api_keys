@@ -23,6 +23,14 @@ defmodule EctoApiKeys.SecretScanningPlugTest do
   @docs_payload ~s([{"source":"commit","token":"some_token","type":"some_type","url":"https://example.com/base-repo-url/"}])
   @docs_signature "MEQCIQDaMKqrGnE27S0kgMrEK0eYBmyG0LeZismAEz/BgZyt7AIfXt9fErtRS4XaeSt/AO1RtBY66YcAdjxji410VQV4xg=="
 
+  # Plug.Test's adapter, but handing out the body 10 bytes per read like a slow client.
+  defmodule SlowAdapter do
+    defdelegate send_resp(state, status, headers, body), to: Plug.Adapters.Test.Conn
+
+    def read_req_body(state, opts),
+      do: Plug.Adapters.Test.Conn.read_req_body(state, Keyword.put(opts, :length, 10))
+  end
+
   def public_key("test-key"), do: {:ok, pem(@p256)}
   def public_key("p384-key"), do: {:ok, pem(@p384)}
   def public_key(@docs_key_id), do: {:ok, @docs_pem}
@@ -215,6 +223,20 @@ defmodule EctoApiKeys.SecretScanningPlugTest do
         assert {400, _, ~s({"error":"invalid_payload"})} = sent_resp(call(signed(body)))
       end
     end
+  end
+
+  test "reads a body that arrives in pieces" do
+    {:ok, leaked_key, api_key} = EctoApiKeys.create(Repo, 1)
+    body = report([leaked_key])
+    conn = signed(body)
+    conn = %{conn | adapter: {SlowAdapter, elem(conn.adapter, 1)}}
+
+    assert %{status: 200, resp_body: ~s([{"label":"true_positive") <> _} = call(conn)
+    assert revoked?(api_key)
+
+    conn = signed(body)
+    conn = %{conn | adapter: {SlowAdapter, elem(conn.adapter, 1)}}
+    assert %{status: 413} = call(conn, max_body: byte_size(body) - 1)
   end
 
   test "an empty list gets an empty list" do

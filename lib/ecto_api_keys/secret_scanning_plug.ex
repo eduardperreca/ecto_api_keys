@@ -186,11 +186,21 @@ defmodule EctoApiKeys.SecretScanningPlug do
     :error
   end
 
-  defp read_raw_body(conn, max_body) do
+  # Adapters can return :more before :length is reached (slow clients, chunked
+  # bodies), so keep reading until the body ends or grows past max_body.
+  defp read_raw_body(conn, max_body, acc \\ "") do
     case read_body(conn, length: max_body) do
-      {:ok, body, conn} -> {:ok, body, conn}
-      {:more, _partial, conn} -> {:error, conn, 413, "payload_too_large"}
-      {:error, _reason} -> {:error, conn, 400, "invalid_payload"}
+      {_, body, conn} when byte_size(acc) + byte_size(body) > max_body ->
+        {:error, conn, 413, "payload_too_large"}
+
+      {:ok, body, conn} ->
+        {:ok, acc <> body, conn}
+
+      {:more, body, conn} ->
+        read_raw_body(conn, max_body, acc <> body)
+
+      {:error, _reason} ->
+        {:error, conn, 400, "invalid_payload"}
     end
   end
 
