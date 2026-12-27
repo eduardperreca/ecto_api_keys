@@ -11,7 +11,7 @@ No migration needed unless you turn on `track_usage`. Keys created by earlier ve
 
 ### Changed
 
-- `mix ecto_api_keys.gen.upgrade` looks at your existing migrations and generates one migration with only what they lack, or nothing.
+- `mix ecto_api_keys.gen.upgrade` looks at your existing migrations and generates one migration with only what they lack, or nothing. It uses `add_if_not_exists` and `create_if_not_exists`, so a change it fails to recognize does no harm.
 - Depends on Jason, and starts `:ssl` and `:inets` to fetch GitHub's signing keys.
 
 ## 0.3.0 - 2026-12-27
