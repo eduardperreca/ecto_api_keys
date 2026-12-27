@@ -154,6 +154,18 @@ config :ecto_api_keys,
 
 Telemetry: `verify/2` emits `[:ecto_api_keys, :verify, :start | :stop | :exception]`. The `:stop` event has the duration and metadata `%{result: :ok | :invalid | :expired | :revoked, api_key: api_key | nil}`, which is enough to count failed attempts or alert on use of a revoked key.
 
+## Leaked keys on GitHub
+
+GitHub's [secret scanning partner program](https://docs.github.com/en/code-security/secret-scanning/secret-scanning-partnership-program/secret-scanning-partner-program) reports your keys when they show up in public repositories, issues, gists or npm packages. `EctoApiKeys.SecretScanningPlug` receives those reports: it checks GitHub's signature, revokes each reported key and emits `[:ecto_api_keys, :secret_scanning, :leak]` so you can tell the owner. It goes in the endpoint, before `Plug.Parsers`:
+
+```elixir
+plug EctoApiKeys.SecretScanningPlug,
+  repo: MyApp.Repo,
+  path: "/github/secret-scanning"
+```
+
+Pass `on_leak: &MyApp.ApiKeyLeaks.leaked/2` to decide yourself instead of revoking. The [secret scanning guide](guides/github_secret_scanning.md) covers registering your pattern with GitHub and emailing the owner.
+
 ## Key format
 
 ```
@@ -168,7 +180,7 @@ All three parts are lowercase base32, so they never contain `_` and the key spli
 
 Pick a prefix that belongs to your product, not `sk_live`. `sk_live_` is already a known secret pattern of other providers: while writing this README, GitHub push protection blocked a sample key of this library as a "Highnote SK Live Key". Keys that match a partner's pattern can be reported to that partner instead of you.
 
-A prefix of your own makes leaked keys easy to find. Add it as a custom pattern in GitHub secret scanning, gitleaks or trufflehog:
+A prefix of your own makes leaked keys easy to find. Register it with GitHub (see [Leaked keys on GitHub](#leaked-keys-on-github)), or add it as a custom pattern in GitHub secret scanning, gitleaks or trufflehog:
 
 ```
 myapp_live_[a-z2-7]{13}_[a-z2-7]{59}
