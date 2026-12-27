@@ -2,7 +2,15 @@ defmodule EctoApiKeys.Migration do
   @moduledoc false
   # Migration code shared by the mix tasks, with and without Igniter.
 
-  @doc "Body of change/0 for a new api_keys table."
+  @usage_table """
+  create table(:api_key_usage, primary_key: false) do
+    add :api_key_id, references(:api_keys, on_delete: :delete_all), primary_key: true
+    add :day, :date, primary_key: true
+    add :count, :bigint, null: false
+  end
+  """
+
+  @doc "Body of change/0 for new api_keys and api_key_usage tables."
   def create_change(opts) do
     type = opts[:owner_type] || "bigint"
 
@@ -30,17 +38,26 @@ defmodule EctoApiKeys.Migration do
 
     create unique_index(:api_keys, [:lookup_id])
     create index(:api_keys, [:owner_id])
-    """
+
+    """ <> @usage_table
   end
 
-  @doc "Body of change/0 adding the columns introduced after 0.2."
-  def upgrade_change do
-    """
-    alter table(:api_keys) do
-      add :last_used_ip, :string
-      add :last_used_user_agent, :string
-    end
-    """
+  @doc """
+  What `mix ecto_api_keys.gen.upgrade` can add to an older install, as
+  `{name, marker, change}`. A change is needed when no existing migration
+  contains its marker.
+  """
+  def upgrades do
+    [
+      {"add_last_used_client_to_api_keys", ":last_used_ip",
+       """
+       alter table(:api_keys) do
+         add :last_used_ip, :string
+         add :last_used_user_agent, :string
+       end
+       """},
+      {"create_api_key_usage", ":api_key_usage", @usage_table}
+    ]
   end
 
   @doc "Wraps a change/0 body in `def change do ... end`."

@@ -182,13 +182,26 @@ defmodule EctoApiKeysTest do
     end
   end
 
-  test "the upgrade migration adds the client columns" do
+  test "the upgrade migration adds only what existing migrations lack" do
     dir = Path.join(System.tmp_dir!(), "ecto_api_keys_upgrade")
     File.rm_rf!(dir)
     Upgrade.run(["--migrations-path", dir])
-    [path] = Path.wildcard(Path.join(dir, "*_add_last_used_client_to_api_keys.exs"))
+    [path] = Path.wildcard(Path.join(dir, "*.exs"))
+    assert path =~ "_add_last_used_client_to_api_keys_and_create_api_key_usage.exs"
     assert File.read!(path) =~ "add :last_used_ip, :string"
+    assert File.read!(path) =~ "create table(:api_key_usage"
     assert [{_module, _}] = Code.compile_file(path)
+
+    # A 0.3 install already has the client columns.
+    File.rm_rf!(dir)
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "1_create_api_keys.exs"), "add :last_used_ip, :string")
+    Upgrade.run(["--migrations-path", dir])
+    assert [_] = Path.wildcard(Path.join(dir, "*_create_api_key_usage.exs"))
+
+    # Up to date: nothing is generated.
+    Upgrade.run(["--migrations-path", dir])
+    assert length(Path.wildcard(Path.join(dir, "*.exs"))) == 2
   end
 
   test "the Igniter installer adds the migration and a router pipeline" do
