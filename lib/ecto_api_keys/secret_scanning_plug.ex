@@ -102,7 +102,9 @@ defmodule EctoApiKeys.SecretScanningPlug do
   Returns the PEM of GitHub's secret scanning public key with this identifier.
 
   Keys are fetched from #{@keys_url} over verified TLS and cached for an hour.
-  An unknown identifier refetches the list, at most every 10 minutes.
+  An unknown identifier refetches the list, at most every 10 minutes. Needs
+  OTP 25 or later for the system CA certificates; on older OTP versions the
+  fetch fails and every request gets a 401.
   """
   @spec github_public_key(String.t()) :: {:ok, String.t()} | :error
   def github_public_key(key_id), do: cached_key(key_id, &fetch_github_keys/0)
@@ -170,10 +172,16 @@ defmodule EctoApiKeys.SecretScanningPlug do
          {:ok, %{"public_keys" => keys}} when is_list(keys) <- Jason.decode(body) do
       {:ok, for(%{"key_identifier" => id, "key" => pem} <- keys, into: %{}, do: {id, pem})}
     else
-      other ->
-        Logger.warning("Could not fetch GitHub's secret scanning keys: #{inspect(other)}")
-        :error
+      other -> fetch_failed(inspect(other))
     end
+  rescue
+    # For example :public_key.cacerts_get/0, which is missing before OTP 25.
+    error -> fetch_failed(Exception.message(error))
+  end
+
+  defp fetch_failed(reason) do
+    Logger.warning("Could not fetch GitHub's secret scanning keys: " <> reason)
+    :error
   end
 
   defp read_raw_body(conn, max_body) do
