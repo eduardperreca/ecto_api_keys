@@ -34,15 +34,24 @@ defmodule EctoApiKeys.Usage do
   @doc false
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
+  # Counting must never fail a request: without the table (not started yet, or
+  # restarting) the count is skipped, with one warning per node.
   @doc false
   def bump(repo, api_key_id) do
     key = {repo, api_key_id, Date.utc_today()}
     :ets.update_counter(@table, key, 1, {key, 0})
   rescue
     ArgumentError ->
-      reraise "track_usage is on but EctoApiKeys.Usage is not running. " <>
-                "Add it to your supervision tree after your repo.",
-              __STACKTRACE__
+      unless :persistent_term.get({__MODULE__, :warned}, false) do
+        :persistent_term.put({__MODULE__, :warned}, true)
+
+        Logger.warning(
+          "track_usage is on but EctoApiKeys.Usage is not running, so requests are not " <>
+            "counted. Add it to your supervision tree after your repo."
+        )
+      end
+
+      :ok
   end
 
   @doc """
