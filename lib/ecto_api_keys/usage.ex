@@ -26,11 +26,10 @@ defmodule EctoApiKeys.Usage do
   """
   use GenServer
   import Ecto.Query
+  alias EctoApiKeys.ApiKey
   require Logger
 
   @table __MODULE__
-  # Postgres takes at most 65535 parameters per query, 3 per row.
-  @chunk 10_000
 
   @doc false
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
@@ -49,8 +48,8 @@ defmodule EctoApiKeys.Usage do
   @doc """
   Writes the counts collected so far. Runs in the calling process.
 
-  Counts that fail to write, for example because their key was deleted in the
-  meantime, are logged and dropped.
+  Counts of keys deleted in the meantime are dropped. Counts that fail to
+  write are logged and dropped.
   """
   @spec flush() :: :ok
   def flush do
@@ -59,17 +58,30 @@ defmodule EctoApiKeys.Usage do
     # take/2 removes and returns a counter in one step, so a request counted
     # meanwhile lands in a new counter and is written next time.
     |> Enum.flat_map(&:ets.take(@table, &1))
-    |> Enum.group_by(
-      fn {{repo, _id, _day}, _count} -> repo end,
-      fn {{_repo, id, day}, count} -> %{api_key_id: id, day: day, count: count} end
-    )
-    |> Enum.each(fn {repo, rows} ->
-      rows |> Enum.chunk_every(@chunk) |> Enum.each(&write(repo, &1))
-    end)
+    |> Enum.group_by(fn {{repo, _id, _day}, _count} -> repo end)
+    |> Enum.each(fn {repo, counters} -> write(repo, counters) end)
   end
 
   # ponytail: a failed write drops its counts instead of retrying.
-  defp write(repo, rows) do
+  defp write(repo, counters) do
+    ids = for {{_repo, id, _day}, _count} <- counters, do: id
+    days = for {{_repo, _id, day}, _count} <- counters, do: day
+    counts = for {_key, count} <- counters, do: count
+
+    # Joining api_keys skips counts of keys deleted since they were counted,
+    # which would otherwise fail the whole insert on the foreign key.
+    rows =
+      from k in ApiKey,
+        join:
+          u in fragment(
+            "SELECT * FROM unnest(?::bigint[], ?::date[], ?::bigint[]) AS u(id, day, count)",
+            ^ids,
+            ^days,
+            ^counts
+          ),
+        on: u.id == k.id,
+        select: %{api_key_id: k.id, day: u.day, count: u.count}
+
     repo.insert_all("api_key_usage", rows,
       on_conflict: from(u in "api_key_usage", update: [inc: [count: fragment("EXCLUDED.count")]]),
       conflict_target: [:api_key_id, :day]
@@ -77,7 +89,7 @@ defmodule EctoApiKeys.Usage do
   rescue
     error ->
       Logger.error(
-        "EctoApiKeys.Usage dropped #{length(rows)} counts: " <> Exception.message(error)
+        "EctoApiKeys.Usage dropped #{length(counters)} counts: " <> Exception.message(error)
       )
   end
 

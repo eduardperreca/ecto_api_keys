@@ -54,13 +54,16 @@ defmodule EctoApiKeys.UsageTest do
     assert :ets.tab2list(Usage) == []
   end
 
-  test "counts of a deleted key are logged and dropped" do
+  test "counts of a deleted key are dropped, the others are written" do
     {:ok, full_key, api_key} = EctoApiKeys.create(Repo, 1)
-    verify_times(full_key, 1)
-    Repo.delete!(api_key)
+    {:ok, deleted_key, deleted} = EctoApiKeys.create(Repo, 1)
+    verify_times(full_key, 2)
+    verify_times(deleted_key, 1)
+    Repo.delete!(deleted)
 
-    assert capture_log(fn -> Usage.flush() end) =~ "EctoApiKeys.Usage dropped 1 counts"
+    assert capture_log(fn -> Usage.flush() end) == ""
     assert :ets.tab2list(Usage) == []
+    assert EctoApiKeys.usage(Repo, api_key, 1) == [{Date.utc_today(), 2}]
   end
 
   test "writes the last counts on shutdown" do
