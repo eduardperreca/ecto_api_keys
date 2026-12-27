@@ -122,6 +122,25 @@ defmodule EctoApiKeys.UsageTest do
     assert EctoApiKeys.usage(Repo, api_key, 1) == [{Date.utc_today(), 2}]
   end
 
+  # The test repo, but its first insert_all fails with a deadlock.
+  defmodule DeadlockOnceRepo do
+    def insert_all(source, rows, opts) do
+      if Process.put(:deadlocked, true) do
+        Repo.insert_all(source, rows, opts)
+      else
+        raise %Postgrex.Error{postgres: %{code: :deadlock_detected}}
+      end
+    end
+  end
+
+  test "a deadlock is retried once" do
+    {:ok, _, api_key} = EctoApiKeys.create(Repo, 1)
+    Usage.bump(DeadlockOnceRepo, api_key.id)
+
+    assert capture_log(fn -> Usage.flush() end) == ""
+    assert EctoApiKeys.usage(Repo, api_key, 1) == [{Date.utc_today(), 1}]
+  end
+
   defp cleanup(api_keys) do
     Sandbox.checkout(Repo, sandbox: false)
     Repo.delete_all(from k in EctoApiKeys.ApiKey, where: k.id in ^Enum.map(api_keys, & &1.id))

@@ -71,8 +71,9 @@ defmodule EctoApiKeys.Usage do
     |> Enum.each(fn {repo, counters} -> write(repo, counters) end)
   end
 
-  # ponytail: a failed write drops its counts instead of retrying.
-  defp write(repo, counters) do
+  # ponytail: a failed write is retried once if Postgres asks for it, then its
+  # counts are dropped.
+  defp write(repo, counters, retries \\ 1) do
     ids = for {{_repo, id, _day}, _count} <- counters, do: id
     days = for {{_repo, _id, day}, _count} <- counters, do: day
     counts = for {_key, count} <- counters, do: count
@@ -91,6 +92,9 @@ defmodule EctoApiKeys.Usage do
             ^counts
           ),
         on: u.id == k.id,
+        # Nodes flushing the same keys lock the usage rows in the same order,
+        # so they wait for each other instead of deadlocking.
+        order_by: [k.id, u.day],
         select: %{api_key_id: k.id, day: u.day, count: u.count},
         lock: fragment("FOR KEY SHARE OF ?", k)
 
@@ -100,10 +104,19 @@ defmodule EctoApiKeys.Usage do
     )
   rescue
     error ->
-      Logger.error(
-        "EctoApiKeys.Usage dropped #{length(counters)} counts: " <> Exception.message(error)
-      )
+      if retries > 0 and retry?(error) do
+        write(repo, counters, retries - 1)
+      else
+        Logger.error(
+          "EctoApiKeys.Usage dropped #{length(counters)} counts: " <> Exception.message(error)
+        )
+      end
   end
+
+  defp retry?(%Postgrex.Error{postgres: %{code: code}}),
+    do: code in [:deadlock_detected, :serialization_failure]
+
+  defp retry?(_error), do: false
 
   @impl true
   def init(opts) do
