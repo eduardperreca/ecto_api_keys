@@ -1,0 +1,76 @@
+defmodule EctoApiKeys.UsageTest do
+  # Not async: flush/0 writes the counters of every test, so other tests must
+  # not be counting at the same time. ExUnit runs sync modules after async ones.
+  use ExUnit.Case, async: false
+  import ExUnit.CaptureLog
+
+  alias Ecto.Adapters.SQL.Sandbox
+  alias EctoApiKeys.TestRepo, as: Repo
+  alias EctoApiKeys.Usage
+
+  setup do
+    :ok = Sandbox.checkout(Repo)
+    # Counters left by the async tests, whose keys were rolled back.
+    :ets.delete_all_objects(Usage)
+    :ok
+  end
+
+  defp verify_times(full_key, n),
+    do: for(_ <- 1..n, do: {:ok, _} = EctoApiKeys.verify(Repo, full_key))
+
+  test "counts successful verifications per day" do
+    {:ok, full_key, api_key} = EctoApiKeys.create(Repo, 1)
+    {:ok, other_key, other} = EctoApiKeys.create(Repo, 1)
+    today = Date.utc_today()
+    yesterday = Date.add(today, -1)
+
+    assert EctoApiKeys.usage(Repo, api_key, 2) == [{yesterday, 0}, {today, 0}]
+
+    verify_times(full_key, 3)
+    verify_times(other_key, 1)
+    {:error, :invalid} = EctoApiKeys.verify(Repo, full_key <> "x")
+    assert :ok = Usage.flush()
+    assert EctoApiKeys.usage(Repo, api_key, 2) == [{yesterday, 0}, {today, 3}]
+    assert EctoApiKeys.usage(Repo, other, 1) == [{today, 1}]
+
+    # A second flush adds to the stored count.
+    verify_times(full_key, 2)
+    Usage.flush()
+    assert EctoApiKeys.usage(Repo, api_key, 1) == [{today, 5}]
+
+    # Days outside the range are left out.
+    Repo.insert_all("api_key_usage", [
+      %{api_key_id: api_key.id, day: Date.add(today, -2), count: 7},
+      %{api_key_id: api_key.id, day: yesterday, count: 4}
+    ])
+
+    assert EctoApiKeys.usage(Repo, api_key, 2) == [{yesterday, 4}, {today, 5}]
+  end
+
+  test "revoked and expired keys are not counted" do
+    {:ok, full_key, api_key} = EctoApiKeys.create(Repo, 1)
+    {:ok, _} = EctoApiKeys.revoke(Repo, api_key)
+    {:error, :revoked} = EctoApiKeys.verify(Repo, full_key)
+    assert :ets.tab2list(Usage) == []
+  end
+
+  test "counts of a deleted key are logged and dropped" do
+    {:ok, full_key, api_key} = EctoApiKeys.create(Repo, 1)
+    verify_times(full_key, 1)
+    Repo.delete!(api_key)
+
+    assert capture_log(fn -> Usage.flush() end) =~ "EctoApiKeys.Usage dropped 1 counts"
+    assert :ets.tab2list(Usage) == []
+  end
+
+  test "writes the last counts on shutdown" do
+    {:ok, full_key, api_key} = EctoApiKeys.create(Repo, 1)
+    Sandbox.allow(Repo, self(), Process.whereis(Usage))
+    verify_times(full_key, 2)
+
+    :ok = Supervisor.terminate_child(EctoApiKeys.TestSupervisor, Usage)
+    {:ok, _} = Supervisor.restart_child(EctoApiKeys.TestSupervisor, Usage)
+
+    assert EctoApiKeys.usage(Repo, api_key, 1) == [{Date.utc_today(), 2}]
+  end
+end
