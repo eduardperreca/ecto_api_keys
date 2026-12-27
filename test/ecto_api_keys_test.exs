@@ -191,17 +191,53 @@ defmodule EctoApiKeysTest do
     assert File.read!(path) =~ "add :last_used_ip, :string"
     assert File.read!(path) =~ "create table(:api_key_usage"
     assert [{_module, _}] = Code.compile_file(path)
+    Upgrade.run(["--migrations-path", dir])
+    assert [^path] = Path.wildcard(Path.join(dir, "*.exs"))
+
+    # The same names in other tables don't count.
+    File.rm_rf!(dir)
+    File.mkdir_p!(dir)
+
+    File.write!(Path.join(dir, "1_others.exs"), """
+    create table(:api_keys) do
+      add :name, :string
+    end
+
+    create table(:sessions) do
+      add :last_used_ip, :string
+    end
+
+    create table(:api_key_usage_daily) do
+    end
+    """)
+
+    Upgrade.run(["--migrations-path", dir])
+    assert [_] = Path.wildcard(Path.join(dir, "*_and_create_api_key_usage.exs"))
 
     # A 0.3 install already has the client columns.
     File.rm_rf!(dir)
     File.mkdir_p!(dir)
-    File.write!(Path.join(dir, "1_create_api_keys.exs"), "add :last_used_ip, :string")
+
+    File.write!(Path.join(dir, "1_create_api_keys.exs"), """
+    create table(:api_keys) do
+      add :owner_id, :bigint, null: false
+      add :last_used_ip, :string
+    end
+    """)
+
     Upgrade.run(["--migrations-path", dir])
     assert [_] = Path.wildcard(Path.join(dir, "*_create_api_key_usage.exs"))
+    assert [] = Path.wildcard(Path.join(dir, "*_and_*.exs"))
 
-    # Up to date: nothing is generated.
+    # Up to date, also for an install migration: nothing is generated.
     Upgrade.run(["--migrations-path", dir])
     assert length(Path.wildcard(Path.join(dir, "*.exs"))) == 2
+
+    File.rm_rf!(dir)
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "1_create_api_keys.exs"), Migration.create_change([]))
+    Upgrade.run(["--migrations-path", dir])
+    assert length(Path.wildcard(Path.join(dir, "*.exs"))) == 1
   end
 
   test "the Igniter installer adds the migration and a router pipeline" do

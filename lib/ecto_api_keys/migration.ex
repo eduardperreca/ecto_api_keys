@@ -45,18 +45,21 @@ defmodule EctoApiKeys.Migration do
   @doc """
   What `mix ecto_api_keys.gen.upgrade` can add to an older install, as
   `{name, marker, change}`. A change is needed when no existing migration
-  contains its marker.
+  matches its marker regex.
   """
   def upgrades do
     [
-      {"add_last_used_client_to_api_keys", ":last_used_ip",
+      # :last_used_ip inside a create or alter table(:api_keys) block, that is
+      # before the line that ends the block.
+      {"add_last_used_client_to_api_keys",
+       ~r/table\(:api_keys\)\s+do((?!\n\s*end\b).)*\badd :last_used_ip\b/s,
        """
        alter table(:api_keys) do
          add :last_used_ip, :string
          add :last_used_user_agent, :string
        end
        """},
-      {"create_api_key_usage", ":api_key_usage", @usage_table}
+      {"create_api_key_usage", ~r/create table\(:api_key_usage\b/, @usage_table}
     ]
   end
 
