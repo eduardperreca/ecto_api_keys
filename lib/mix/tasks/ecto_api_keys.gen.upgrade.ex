@@ -31,7 +31,7 @@ defmodule Mix.Tasks.EctoApiKeys.Gen.Upgrade do
 
     missing =
       for {name, marker, change} <- Migration.upgrades(),
-          not String.contains?(existing, marker),
+          not Regex.match?(marker, existing),
           do: {name, change}
 
     if missing == [] do
