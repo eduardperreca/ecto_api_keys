@@ -187,7 +187,6 @@ Use `[a-z2-7]{52}` at the end instead if you still have keys from 0.1.0.
 ## Limits
 
 - No per-key rate limiting built in. The [rate limiting guide](guides/rate_limiting.md) shows how to add it with Hammer in one plug.
-- No UI for listing or revoking keys. The functions above are what a settings page needs.
 - Postgres only (scopes are an array column).
 - One database. Nothing here deals with replicating keys or revocations across regions.
 - `last_used_at` is accurate to about a minute.
@@ -196,6 +195,14 @@ Use `[a-z2-7]{52}` at the end instead if you still have keys from 0.1.0.
 ## Contributing
 
 See [CONTRIBUTING.md](https://github.com/eduardperreca/ecto_api_keys/blob/main/CONTRIBUTING.md). Issues labelled [good first issue](https://github.com/eduardperreca/ecto_api_keys/labels/good%20first%20issue) are a good place to start. Report security problems privately, as described in [SECURITY.md](https://github.com/eduardperreca/ecto_api_keys/blob/main/SECURITY.md).
+
+## See also
+
+Other Ecto libraries from the same author:
+
+- [ecto_automigrate](https://github.com/eduardperreca/ecto_automigrate): generate Ecto migrations from changes to your schemas
+- [ecto_partition](https://github.com/eduardperreca/ecto_partition): create and drop time-range Postgres partitions from your app
+- [nplusone](https://github.com/eduardperreca/nplusone): find N+1 queries per request, LiveView event, Oban job or test
 
 ## License
 
