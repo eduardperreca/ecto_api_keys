@@ -50,13 +50,17 @@ defmodule EctoApiKeys.Plug do
     end
   end
 
-  # Only stored with `config :ecto_api_keys, track_client: true`. Behind a proxy,
+  # Only read with `config :ecto_api_keys, track_client: true`. Behind a proxy,
   # set conn.remote_ip from the forwarded header first (for example with remote_ip).
-  defp client(conn) do
-    [
-      ip: conn.remote_ip |> :inet.ntoa() |> to_string(),
-      user_agent: conn |> get_req_header("user-agent") |> List.first()
-    ]
+  if Application.compile_env(:ecto_api_keys, :track_client, false) do
+    defp client(conn) do
+      [
+        ip: conn.remote_ip |> :inet.ntoa() |> to_string(),
+        user_agent: conn |> get_req_header("user-agent") |> List.first()
+      ]
+    end
+  else
+    defp client(_conn), do: []
   end
 
   defp check_prefix(_api_key, []), do: :ok
