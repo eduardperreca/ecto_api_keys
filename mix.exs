@@ -1,7 +1,7 @@
 defmodule EctoApiKeys.MixProject do
   use Mix.Project
 
-  @version "0.4.0"
+  @version "0.4.1"
   @source_url "https://github.com/eduardperreca/ecto_api_keys"
 
   def project do
@@ -19,12 +19,22 @@ defmodule EctoApiKeys.MixProject do
       ],
       package: [licenses: ["MIT"], links: %{"GitHub" => @source_url}],
       docs: [
-        main: "readme",
+        main: "EctoApiKeys",
         extras: [
           "README.md",
-          "guides/github_secret_scanning.md",
+          "guides/getting_started.md",
+          "guides/authentication.md",
+          "guides/key_lifecycle.md",
+          "guides/testing.md",
           "guides/rate_limiting.md",
+          "guides/github_secret_scanning.md",
           "CHANGELOG.md"
+        ],
+        groups_for_extras: [Guides: ~r"guides/"],
+        groups_for_modules: [Plugs: [EctoApiKeys.Plug, EctoApiKeys.SecretScanningPlug]],
+        groups_for_docs: [
+          "Managing keys": &(&1[:group] == :manage),
+          "Checking keys": &(&1[:group] == :check)
         ],
         source_url: @source_url,
         source_ref: "v#{@version}"
