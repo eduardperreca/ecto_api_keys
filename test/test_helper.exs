@@ -28,4 +28,11 @@ EctoApiKeys.Migration.write(
 Ecto.Migrator.run(EctoApiKeys.TestRepo, migrations, :up, all: true, log: false)
 Ecto.Adapters.SQL.Sandbox.mode(EctoApiKeys.TestRepo, :manual)
 
+# track_usage is on in test. Tests write the counts with flush/0 themselves.
+{:ok, _} =
+  Supervisor.start_link([{EctoApiKeys.Usage, interval: :timer.hours(1)}],
+    strategy: :one_for_one,
+    name: EctoApiKeys.TestSupervisor
+  )
+
 ExUnit.start()

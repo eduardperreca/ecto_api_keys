@@ -27,6 +27,7 @@ defmodule EctoApiKeys do
   # Successful verifications write last_used_at at most once per this many seconds.
   @touch_interval 60
   @track_client Application.compile_env(:ecto_api_keys, :track_client, false)
+  @track_usage Application.compile_env(:ecto_api_keys, :track_usage, false)
   @max_key_length 255
 
   @doc """
@@ -81,6 +82,9 @@ defmodule EctoApiKeys do
     * `:user_agent` - stored in `last_used_user_agent`, cut to 255 characters
 
   They are written together with `last_used_at`, so also at most once a minute.
+
+  With `config :ecto_api_keys, track_usage: true` every successful call is
+  also counted for `usage/3`.
   """
   @spec verify(Ecto.Repo.t(), String.t(), keyword()) ::
           {:ok, ApiKey.t()} | {:error, :invalid | :expired | :revoked}
@@ -99,7 +103,7 @@ defmodule EctoApiKeys do
         cond do
           api_key.revoked_at -> {{:error, :revoked}, api_key}
           expired?(api_key, now) -> {{:error, :expired}, api_key}
-          true -> api_key |> touch(repo, now, opts) |> then(&{{:ok, &1}, &1})
+          true -> api_key |> touch(repo, now, opts) |> count_use(repo) |> then(&{{:ok, &1}, &1})
         end
 
       :error ->
@@ -208,6 +212,33 @@ defmodule EctoApiKeys do
     )
   end
 
+  @doc """
+  Returns how many times `api_key` passed `verify/3` on each of the last `days`
+  days (UTC), today included, oldest first:
+
+      EctoApiKeys.usage(repo, api_key, 3)
+      #=> [{~D[2026-12-25], 0}, {~D[2026-12-26], 1520}, {~D[2026-12-27], 312}]
+
+  Needs `config :ecto_api_keys, track_usage: true` and `EctoApiKeys.Usage` in
+  your supervision tree. Counts are written once a minute, so the last minute
+  is missing.
+  """
+  @spec usage(Ecto.Repo.t(), ApiKey.t(), pos_integer()) :: [{Date.t(), non_neg_integer()}]
+  def usage(repo, %ApiKey{id: id}, days) when is_integer(days) and days > 0 do
+    today = Date.utc_today()
+    first = Date.add(today, 1 - days)
+
+    counts =
+      repo.all(
+        from u in "api_key_usage",
+          where: u.api_key_id == ^id and u.day >= type(^first, :date),
+          select: {u.day, u.count}
+      )
+      |> Map.new()
+
+    Enum.map(Date.range(first, today), &{&1, Map.get(counts, &1, 0)})
+  end
+
   @doc "Returns true if the key has `scope`."
   @spec has_scope?(ApiKey.t(), String.t()) :: boolean()
   def has_scope?(%ApiKey{scopes: scopes}, scope), do: scope in scopes
@@ -262,6 +293,15 @@ defmodule EctoApiKeys do
     end
   else
     defp client_changes(_opts), do: []
+  end
+
+  if @track_usage do
+    defp count_use(api_key, repo) do
+      EctoApiKeys.Usage.bump(repo, api_key.id)
+      api_key
+    end
+  else
+    defp count_use(api_key, _repo), do: api_key
   end
 
   defp random(bytes),
