@@ -289,10 +289,22 @@ defmodule EctoApiKeys.SecretScanningPlugTest do
         {:ok, %{"a" => "pem a"}}
       end
 
-      1..20
-      |> Enum.map(fn _ -> Task.async(fn -> SecretScanningPlug.cached_key("a", fetch, 0) end) end)
-      |> Task.await_many()
+      results =
+        1..20
+        |> Enum.map(fn _ ->
+          Task.async(fn -> SecretScanningPlug.cached_key("a", fetch, 0) end)
+        end)
+        |> Task.await_many()
 
+      # The cache was empty, so every caller waited for the one fetch.
+      assert Enum.uniq(results) == [{:ok, "pem a"}]
+      assert fetches() == 1
+
+      # With keys cached, callers don't wait for a refresh.
+      slow_refresh = Task.async(fn -> SecretScanningPlug.cached_key("a", fetch, 3600) end)
+      Process.sleep(20)
+      assert {:ok, "pem a"} = SecretScanningPlug.cached_key("a", fetch, 3600)
+      assert {:ok, "pem a"} = Task.await(slow_refresh)
       assert fetches() == 1
     end
   end
