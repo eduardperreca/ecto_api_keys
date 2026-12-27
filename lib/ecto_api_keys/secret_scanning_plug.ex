@@ -113,7 +113,7 @@ defmodule EctoApiKeys.SecretScanningPlug do
   # share GitHub's limit of 60 requests an hour. We use at most 7 of them.
   @doc false
   def cached_key(key_id, fetch, now \\ System.monotonic_time(:second)) do
-    state = :persistent_term.get({__MODULE__, fetch}, {%{}, nil, nil})
+    state = cache(fetch)
     keys = if stale?(state, key_id, now), do: refresh(fetch, key_id, now), else: elem(state, 0)
     Map.fetch(keys, key_id)
   end
@@ -127,34 +127,33 @@ defmodule EctoApiKeys.SecretScanningPlug do
 
   # Single flight: while one caller fetches, the others use the keys we have.
   defp refresh(fetch, key_id, now) do
-    refreshed =
-      :global.trans(
-        {{__MODULE__, fetch}, self()},
-        fn ->
-          {keys, _, _} = state = :persistent_term.get({__MODULE__, fetch}, {%{}, nil, nil})
+    lock = {{__MODULE__, fetch}, self()}
 
-          if stale?(state, key_id, now) do
-            {keys, expires_at} =
-              case fetch.() do
-                {:ok, new_keys} -> {new_keys, now + @max_age}
-                :error -> {keys, now + @retry_after}
-              end
+    case :global.trans(lock, fn -> refetch(fetch, key_id, now) end, [node()], 0) do
+      :aborted -> elem(cache(fetch), 0)
+      keys -> keys
+    end
+  end
 
-            :persistent_term.put({__MODULE__, fetch}, {keys, now, expires_at})
-            keys
-          else
-            keys
-          end
-        end,
-        [node()],
-        0
-      )
+  # Checks again under the lock, since another caller may have just fetched.
+  defp refetch(fetch, key_id, now) do
+    {keys, _, _} = state = cache(fetch)
 
-    with :aborted <- refreshed do
-      {keys, _, _} = :persistent_term.get({__MODULE__, fetch}, {%{}, nil, nil})
+    if stale?(state, key_id, now) do
+      {keys, expires_at} =
+        case fetch.() do
+          {:ok, new_keys} -> {new_keys, now + @max_age}
+          :error -> {keys, now + @retry_after}
+        end
+
+      :persistent_term.put({__MODULE__, fetch}, {keys, now, expires_at})
+      keys
+    else
       keys
     end
   end
+
+  defp cache(fetch), do: :persistent_term.get({__MODULE__, fetch}, {%{}, nil, nil})
 
   defp fetch_github_keys do
     headers = [{~c"user-agent", ~c"ecto_api_keys"}, {~c"accept", ~c"application/json"}]
