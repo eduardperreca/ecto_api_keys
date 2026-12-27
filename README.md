@@ -137,7 +137,7 @@ EctoApiKeys.usage(repo, api_key, 30)     # [{~D[2026-11-28], 0}, ..., {~D[2026-1
 children = [MyApp.Repo, EctoApiKeys.Usage, MyAppWeb.Endpoint]
 ```
 
-`EctoApiKeys.usage(repo, api_key, 30)` then returns the count for each of the last 30 days (UTC), oldest first. The option is off by default and read at compile time; off, `verify/3` does nothing extra and `EctoApiKeys.Usage` isn't needed. Tables created by `mix ecto_api_keys.install` 0.4 or later already have `api_key_usage`; for older ones run `mix ecto_api_keys.gen.upgrade` and migrate. In tests with the Ecto sandbox, call `EctoApiKeys.Usage.flush()` from the test to write the counts.
+`EctoApiKeys.usage(repo, api_key, 30)` then returns the count for each of the last 30 days (UTC), oldest first. The option is off by default and read at compile time; off, `verify/3` does nothing extra and `EctoApiKeys.Usage` isn't needed. Tables created by `mix ecto_api_keys.install` 0.4 or later already have `api_key_usage`; for older ones run `mix ecto_api_keys.gen.upgrade` and migrate. In tests with the Ecto sandbox, start it with `interval: :timer.hours(1)` so the minute tick doesn't take the counters, and call `EctoApiKeys.Usage.flush()` from the test to write them. `flush/0` writes every counter on the node, so tests that check usage must be `async: false`.
 
 Plug options:
 

@@ -21,8 +21,10 @@ defmodule EctoApiKeys.Usage do
 
     * `:interval` - milliseconds between writes, default 60_000
 
-  In tests that use the Ecto sandbox this process can't reach the database:
-  call `flush/0` from the test to write the counts.
+  In tests that use the Ecto sandbox this process can't reach the database,
+  so start it with a long `:interval` there (`interval: :timer.hours(1)`) and
+  call `flush/0` from the test to write the counts. `flush/0` writes every
+  counter on the node, so tests that check usage must be `async: false`.
   """
   use GenServer
   import Ecto.Query
