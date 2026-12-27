@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `EctoApiKeys.SecretScanningPlug` receives the keys GitHub's secret scanning partner program finds in public, checks GitHub's ECDSA signature against its published keys, revokes each reported key (or calls `:on_leak`), emits `[:ecto_api_keys, :secret_scanning, :leak]` and answers with GitHub's feedback format. See the new secret scanning guide.
+
+### Changed
+
+- Depends on Jason, and starts `:ssl` and `:inets` to fetch GitHub's signing keys.
+
 ## 0.3.0 - 2026-12-27
 
 No migration needed unless you turn on `track_client`. Keys created by earlier versions keep working.
