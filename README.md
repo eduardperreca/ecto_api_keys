@@ -96,6 +96,15 @@ content-type: application/json; charset=utf-8
 
 The 401 error is one of `missing_api_key`, `invalid_api_key`, `expired_api_key` or `revoked_api_key`.
 
+## Guides
+
+- [Getting started](guides/getting_started.md)
+- [Scopes and authentication](guides/authentication.md)
+- [Rotating and revoking keys](guides/key_lifecycle.md)
+- [Testing](guides/testing.md)
+- [Rate limiting](guides/rate_limiting.md)
+- [GitHub secret scanning](guides/github_secret_scanning.md)
+
 ## A page for your users
 
 In a Phoenix 1.8 app with `mix phx.gen.auth`:
