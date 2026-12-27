@@ -188,9 +188,11 @@ defmodule EctoApiKeysTest do
     Upgrade.run(["--migrations-path", dir])
     [path] = Path.wildcard(Path.join(dir, "*.exs"))
     assert path =~ "_add_last_used_client_to_api_keys_and_create_api_key_usage.exs"
-    assert File.read!(path) =~ "add :last_used_ip, :string"
-    assert File.read!(path) =~ "create table(:api_key_usage"
-    assert [{_module, _}] = Code.compile_file(path)
+    assert File.read!(path) =~ "add_if_not_exists :last_used_ip, :string"
+    assert File.read!(path) =~ "create_if_not_exists table(:api_key_usage"
+    assert [{module, _}] = Code.compile_file(path)
+    # The test database has the columns and the table already.
+    assert :ok = Ecto.Migrator.up(Repo, 1, module, log: false, migration_lock: false)
     Upgrade.run(["--migrations-path", dir])
     assert [^path] = Path.wildcard(Path.join(dir, "*.exs"))
 
@@ -236,6 +238,22 @@ defmodule EctoApiKeysTest do
     File.rm_rf!(dir)
     File.mkdir_p!(dir)
     File.write!(Path.join(dir, "1_create_api_keys.exs"), Migration.create_change([]))
+    Upgrade.run(["--migrations-path", dir])
+    assert length(Path.wildcard(Path.join(dir, "*.exs"))) == 1
+
+    # Table options, string names and create_if_not_exists are recognized.
+    File.rm_rf!(dir)
+    File.mkdir_p!(dir)
+
+    File.write!(Path.join(dir, "1_custom.exs"), """
+    create table("api_keys", prefix: "billing") do
+      add :last_used_ip, :string
+    end
+
+    create_if_not_exists table(:api_key_usage, primary_key: false) do
+    end
+    """)
+
     Upgrade.run(["--migrations-path", dir])
     assert length(Path.wildcard(Path.join(dir, "*.exs"))) == 1
   end

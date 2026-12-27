@@ -12,7 +12,9 @@ defmodule Mix.Tasks.EctoApiKeys.Gen.Upgrade do
       `config :ecto_api_keys, track_client: true` (installs before 0.3)
     * the `api_key_usage` table, for `track_usage: true` (installs before 0.4)
 
-  If nothing is missing, no migration is generated.
+  If nothing is missing, no migration is generated. The migration uses
+  `add_if_not_exists` and `create_if_not_exists`, so it also runs when a
+  change was already made in a way this task didn't recognize.
 
   Options:
 
@@ -37,8 +39,10 @@ defmodule Mix.Tasks.EctoApiKeys.Gen.Upgrade do
     if missing == [] do
       Mix.shell().info("Nothing to upgrade: the migrations in #{dir} are up to date.")
     else
+      names = Enum.map(missing, &elem(&1, 0))
+      Mix.shell().info("Not found in #{dir}, adding: " <> Enum.join(names, ", "))
       # One migration, since two written in the same second would share a version.
-      name = Enum.map_join(missing, "_and_", &elem(&1, 0))
+      name = Enum.join(names, "_and_")
       Migration.write(dir, name, Enum.map_join(missing, "\n", &elem(&1, 1)))
     end
   end
