@@ -34,7 +34,8 @@ position shows up on the first request.
 The signing keys are fetched from
 `https://api.github.com/meta/public_keys/secret_scanning` over verified TLS and
 cached for an hour. A request signed with a key identifier that isn't in the
-cache refetches the list, at most once a minute. A request with a missing or
+cache refetches the list, at most every 10 minutes, so forged requests can't
+use up GitHub's rate limit. A request with a missing or
 wrong signature gets a 401 and changes nothing.
 
 ## 2. Tell the owner
