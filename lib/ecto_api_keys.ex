@@ -92,18 +92,31 @@ defmodule EctoApiKeys do
   end
 
   defp check(repo, full_key, opts) do
+    case find(repo, full_key) do
+      {:ok, api_key} ->
+        now = DateTime.utc_now()
+
+        cond do
+          api_key.revoked_at -> {{:error, :revoked}, api_key}
+          expired?(api_key, now) -> {{:error, :expired}, api_key}
+          true -> api_key |> touch(repo, now, opts) |> then(&{{:ok, &1}, &1})
+        end
+
+      :error ->
+        {{:error, :invalid}, nil}
+    end
+  end
+
+  # The row of a key with the right prefix and secret, whatever its state.
+  @doc false
+  @spec find(Ecto.Repo.t(), term()) :: {:ok, ApiKey.t()} | :error
+  def find(repo, full_key) do
     with {:ok, prefix, lookup_id, secret} <- parse(full_key),
          %ApiKey{prefix: ^prefix} = api_key <- repo.get_by(ApiKey, lookup_id: lookup_id),
          true <- Plug.Crypto.secure_compare(hash(secret), api_key.secret_hash) do
-      now = DateTime.utc_now()
-
-      cond do
-        api_key.revoked_at -> {{:error, :revoked}, api_key}
-        expired?(api_key, now) -> {{:error, :expired}, api_key}
-        true -> api_key |> touch(repo, now, opts) |> then(&{{:ok, &1}, &1})
-      end
+      {:ok, api_key}
     else
-      _ -> {{:error, :invalid}, nil}
+      _ -> :error
     end
   end
 
