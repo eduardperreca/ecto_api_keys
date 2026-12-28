@@ -12,6 +12,7 @@ No migration needed. The LiveView changes only reach newly generated files: the 
 
 - `EctoApiKeys.get/3` returns a key by id only if it belongs to the given owner, for ids that come from a request. The generated LiveView uses it.
 - The generated LiveView has an optional "Expires" date. The key works until the end of that day in UTC.
+- A guide for declaring the key in an OpenAPI spec with OpenApiSpex.
 
 ## 0.4.1 - 2026-12-27
 
