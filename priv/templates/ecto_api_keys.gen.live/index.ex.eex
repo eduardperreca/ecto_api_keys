@@ -129,7 +129,7 @@ defmodule <%= @web %>.ApiKeyLive.Index do
   end
 
   def handle_event("rotate", %{"id" => id}, socket) do
-    with %ApiKey{} = api_key <- get_key(socket, id),
+    with {:ok, api_key} <- EctoApiKeys.get(Repo, owner_id(socket), id),
          {:ok, full_key, _new_key} <- EctoApiKeys.rotate(Repo, api_key, grace: @rotate_grace) do
       {:noreply, socket |> assign(new_key: full_key) |> load_keys()}
     else
@@ -138,7 +138,7 @@ defmodule <%= @web %>.ApiKeyLive.Index do
   end
 
   def handle_event("revoke", %{"id" => id}, socket) do
-    with %ApiKey{} = api_key <- get_key(socket, id),
+    with {:ok, api_key} <- EctoApiKeys.get(Repo, owner_id(socket), id),
          {:ok, _api_key} <- EctoApiKeys.revoke(Repo, api_key) do
       {:noreply, socket |> put_flash(:info, "Key revoked.") |> load_keys()}
     else
@@ -149,9 +149,6 @@ defmodule <%= @web %>.ApiKeyLive.Index do
   # Change this if keys belong to something other than the logged-in user,
   # for example an organization.
   defp owner_id(socket), do: socket.assigns.current_scope.user.id
-
-  # Only ever load keys of the current owner: the id comes from the browser.
-  defp get_key(socket, id), do: Repo.get_by(ApiKey, id: id, owner_id: owner_id(socket))
 
   defp load_keys(socket), do: assign(socket, api_keys: EctoApiKeys.list(Repo, owner_id(socket)))
 

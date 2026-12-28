@@ -165,6 +165,18 @@ defmodule EctoApiKeysTest do
     assert first.revoked_at == second.revoked_at
   end
 
+  test "get finds a key only for its owner" do
+    {:ok, _, %{id: id}} = EctoApiKeys.create(Repo, 1)
+
+    assert {:ok, %{id: ^id}} = EctoApiKeys.get(Repo, 1, id)
+    assert {:ok, %{id: ^id}} = EctoApiKeys.get(Repo, 1, to_string(id))
+    assert {:error, :not_found} = EctoApiKeys.get(Repo, 2, id)
+
+    for bad_id <- [id + 1, "abc", "#{id}abc", "", nil, "-1", "99999999999999999999"] do
+      assert {:error, :not_found} = EctoApiKeys.get(Repo, 1, bad_id)
+    end
+  end
+
   test "nil scopes is a changeset error" do
     assert {:error, %Ecto.Changeset{}} = EctoApiKeys.create(Repo, 1, scopes: nil)
 
