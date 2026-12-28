@@ -127,6 +127,7 @@ Users can then create keys (the full key is shown once, with a copy button), rot
 EctoApiKeys.verify(repo, full_key)       # {:ok, api_key} | {:error, :invalid | :expired | :revoked}
 EctoApiKeys.verify(repo, full_key, ip: ip, user_agent: ua)  # see "Last used IP" below
 EctoApiKeys.list(repo, owner_id)         # all keys of an owner, newest first
+EctoApiKeys.get(repo, owner_id, id)      # {:ok, api_key} | {:error, :not_found}, only if it belongs to the owner
 EctoApiKeys.revoke(repo, api_key)        # {:ok, api_key} | {:error, :not_found}
 EctoApiKeys.rotate(repo, api_key, grace: 86_400)  # {:ok, new_full_key, new_api_key}
 EctoApiKeys.has_scope?(api_key, "invoices:write")

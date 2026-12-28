@@ -22,7 +22,8 @@ defmodule EctoApiKeys do
     * `has_scope?/2` - check what a key may do
     * `rotate/3` - replace a key, with a period in which both work
     * `revoke/2` - stop a key
-    * `list/2` and `usage/3` - the keys of an owner, and how much one is used
+    * `list/2` and `get/3` - the keys of an owner, or one of them by id
+    * `usage/3` - how much a key is used
     * `well_formed?/1` - check the shape and checksum, without a database
     * `EctoApiKeys.Plug` - authenticate requests
     * `EctoApiKeys.SecretScanningPlug` - revoke keys that GitHub finds in public
@@ -244,6 +245,32 @@ defmodule EctoApiKeys do
         where: k.owner_id == ^owner_id,
         order_by: [desc: k.inserted_at, desc: k.id]
     )
+  end
+
+  @doc group: :manage
+  @doc """
+  Returns the key with this `id` if it belongs to `owner_id`.
+
+  Use it when the id comes from a request, for example to revoke a key from a
+  settings page. Ids are easy to guess, so loading a key by id alone would let
+  a user rotate or revoke the keys of someone else.
+
+      with {:ok, api_key} <- EctoApiKeys.get(MyApp.Repo, account.id, params["id"]) do
+        EctoApiKeys.revoke(MyApp.Repo, api_key)
+      end
+
+  The key of another owner, an id that doesn't exist and an id that isn't a
+  number all return `{:error, :not_found}`. Revoked and expired keys are found.
+  """
+  @spec get(Ecto.Repo.t(), term(), term()) :: {:ok, ApiKey.t()} | {:error, :not_found}
+  def get(repo, owner_id, id) do
+    # Postgrex raises on integers that don't fit the bigint column.
+    with {:ok, id} when id in 1..0x7FFFFFFFFFFFFFFF <- Ecto.Type.cast(:id, id),
+         %ApiKey{} = api_key <- repo.get_by(ApiKey, id: id, owner_id: owner_id) do
+      {:ok, api_key}
+    else
+      _ -> {:error, :not_found}
+    end
   end
 
   @doc group: :manage
