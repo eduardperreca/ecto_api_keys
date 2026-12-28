@@ -1,7 +1,7 @@
 defmodule EctoApiKeys.MixProject do
   use Mix.Project
 
-  @version "0.4.1"
+  @version "0.5.0"
   @source_url "https://github.com/eduardperreca/ecto_api_keys"
 
   def project do

@@ -16,7 +16,7 @@ Add the dependency:
 
 ```elixir
 def deps do
-  [{:ecto_api_keys, "~> 0.4"}]
+  [{:ecto_api_keys, "~> 0.5"}]
 end
 ```
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-28
 
 No migration needed. The LiveView changes only reach newly generated files: the page is yours once `mix ecto_api_keys.gen.live` has written it.
 

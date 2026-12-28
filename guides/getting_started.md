@@ -7,7 +7,7 @@ and a route that only answers to valid keys.
 
 ```elixir
 # mix.exs
-{:ecto_api_keys, "~> 0.4"}
+{:ecto_api_keys, "~> 0.5"}
 ```
 
 ```sh
