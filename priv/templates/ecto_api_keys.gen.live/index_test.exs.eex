@@ -16,6 +16,7 @@ defmodule <%= @web %>.ApiKeyLiveTest do
 
     [api_key] = EctoApiKeys.list(Repo, user.id)
     assert api_key.scopes == ["read", "write"]
+    assert api_key.expires_at == nil
     [_, full_key] = Regex.run(~r/id="new-key-value"[^>]*>\s*([^<\s]+)/, render(view))
     assert {:ok, _} = EctoApiKeys.verify(Repo, full_key)
 
@@ -26,6 +27,23 @@ defmodule <%= @web %>.ApiKeyLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/api_keys")
     refute has_element?(view, "#new-key")
+  end
+
+  test "creates a key that works until the end of a day", %{conn: conn, user: user} do
+    date = Date.add(Date.utc_today(), 30)
+    {:ok, view, _html} = live(conn, ~p"/api_keys")
+
+    view
+    |> form("#api-key-form-0", api_key: %{name: "CI", expires_at: Date.to_iso8601(date)})
+    |> render_submit()
+
+    [api_key] = EctoApiKeys.list(Repo, user.id)
+    assert api_key.expires_at == DateTime.new!(date, ~T[23:59:59.999999])
+    assert has_element?(view, "#api-key-#{api_key.id}", "Expires #{date}")
+
+    params = %{"name" => "CI", "expires_at" => "tomorrow"}
+    assert render_click(view, "create", %{"api_key" => params}) =~ "Could not create the key."
+    assert length(EctoApiKeys.list(Repo, user.id)) == 1
   end
 
   test "rotates and revokes a key", %{conn: conn, user: user} do

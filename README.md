@@ -119,7 +119,7 @@ This writes `lib/my_app_web/live/api_key_live/index.ex` and a test for it. Add t
 live "/api_keys", ApiKeyLive.Index, :index
 ```
 
-Users can then create keys (the full key is shown once, with a copy button), rotate them with a 24 hour grace period, and revoke them. The code is generated into your app, like `phx.gen.auth`, so change it as you like: `owner_id/1` is the one place to edit if keys belong to an organization instead of a user. CI runs the generated test in a freshly generated Phoenix app.
+Users can then create keys, with an optional expiry date (the full key is shown once, with a copy button), rotate them with a 24 hour grace period, and revoke them. The code is generated into your app, like `phx.gen.auth`, so change it as you like: `owner_id/1` is the one place to edit if keys belong to an organization instead of a user. CI runs the generated test in a freshly generated Phoenix app.
 
 ## Usage
 
