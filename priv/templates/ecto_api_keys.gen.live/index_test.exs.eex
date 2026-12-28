@@ -11,13 +11,18 @@ defmodule <%= @web %>.ApiKeyLiveTest do
     {:ok, view, _html} = live(conn, ~p"/api_keys")
 
     view
-    |> form("#api-key-form", api_key: %{name: "CI", scopes: "read write"})
+    |> form("#api-key-form-0", api_key: %{name: "CI", scopes: "read write"})
     |> render_submit()
 
     [api_key] = EctoApiKeys.list(Repo, user.id)
     assert api_key.scopes == ["read", "write"]
     [_, full_key] = Regex.run(~r/id="new-key-value"[^>]*>\s*([^<\s]+)/, render(view))
     assert {:ok, _} = EctoApiKeys.verify(Repo, full_key)
+
+    # New inputs, or the browser would keep what was typed in the old ones.
+    refute has_element?(view, "#api-key-form-0_name")
+    assert has_element?(view, "#api-key-form-1_name")
+    refute has_element?(view, ~s(#api-key-form-1 input[value="CI"]))
 
     {:ok, view, _html} = live(conn, ~p"/api_keys")
     refute has_element?(view, "#new-key")

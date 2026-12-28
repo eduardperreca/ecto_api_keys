@@ -51,7 +51,7 @@ defmodule <%= @web %>.ApiKeyLive.Index do
         }
       </script>
 
-      <.form for={@form} id="api-key-form" phx-submit="create" class="flex items-end gap-2">
+      <.form for={@form} phx-submit="create" class="flex items-end gap-2">
         <div class="flex-1">
           <.input field={@form[:name]} label="Name" placeholder="Production server" required />
         </div>
@@ -107,7 +107,7 @@ defmodule <%= @web %>.ApiKeyLive.Index do
     {:ok,
      socket
      |> assign(page_title: "API keys", new_key: nil)
-     |> assign_form()
+     |> assign_form(0)
      |> load_keys()}
   end
 
@@ -117,7 +117,11 @@ defmodule <%= @web %>.ApiKeyLive.Index do
 
     case EctoApiKeys.create(Repo, owner_id(socket), name: params["name"], scopes: scopes) do
       {:ok, full_key, _api_key} ->
-        {:noreply, socket |> assign(new_key: full_key) |> assign_form() |> load_keys()}
+        {:noreply,
+         socket
+         |> assign(new_key: full_key)
+         |> assign_form(socket.assigns.form_number + 1)
+         |> load_keys()}
 
       {:error, _changeset} ->
         {:noreply, put_flash(socket, :error, "Could not create the key.")}
@@ -151,7 +155,12 @@ defmodule <%= @web %>.ApiKeyLive.Index do
 
   defp load_keys(socket), do: assign(socket, api_keys: EctoApiKeys.list(Repo, owner_id(socket)))
 
-  defp assign_form(socket), do: assign(socket, form: to_form(%{}, as: :api_key))
+  # The browser keeps what was typed in inputs that didn't change on the server.
+  # A new form id also gives the inputs new ids, so they are replaced by empty ones.
+  defp assign_form(socket, number) do
+    form = to_form(%{}, as: :api_key, id: "api-key-form-#{number}")
+    assign(socket, form: form, form_number: number)
+  end
 
   defp usable?(key), do: status(key) not in ["Revoked", "Expired"]
 
