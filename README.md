@@ -103,6 +103,7 @@ The 401 error is one of `missing_api_key`, `invalid_api_key`, `expired_api_key` 
 - [Rotating and revoking keys](guides/key_lifecycle.md)
 - [Testing](guides/testing.md)
 - [Rate limiting](guides/rate_limiting.md)
+- [OpenAPI with OpenApiSpex](guides/open_api_spex.md)
 - [GitHub secret scanning](guides/github_secret_scanning.md)
 
 ## A page for your users

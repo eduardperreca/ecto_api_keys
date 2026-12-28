@@ -27,6 +27,7 @@ defmodule EctoApiKeys.MixProject do
           "guides/key_lifecycle.md",
           "guides/testing.md",
           "guides/rate_limiting.md",
+          "guides/open_api_spex.md",
           "guides/github_secret_scanning.md",
           "CHANGELOG.md"
         ],
